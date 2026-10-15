@@ -10,7 +10,6 @@
 #define USE_SSL 0     // 0 = puerto 80 | 1 = SSL 443 (si sale "Login timeout")
 
 #include <WiFi.h>
-#include <HTTPClient.h>
 #if USE_SSL
   #include <BlynkSimpleEsp32_SSL.h>
   const uint16_t BLYNK_PORT_USE = 443;
@@ -26,12 +25,19 @@ const char username[] = WIFI_USERNAME;
 const char password[] = WIFI_PASSWORD;
 
 // ===== Pines =====
-// OJO: en ESP32 los GPIO 34-39 son SOLO entrada (sin salida ni pull-up interno)
-const int LED_PIN    = 2;    // LED integrado de la placa
-const int BUTTON_PIN = 34;   // GPIO34 ── botón ── GND, requiere pull-up externa 10 kΩ a 3V3
+const int LED_PIN    = 2;    // LED integrado de la placa (PWM)
+const int BUTTON_PIN = 18;   // GPIO18 ── botón ── GND, pull-up interna
+
+// ===== Datastreams (un solo dispositivo Blynk, compartido con la Raspberry) =====
+// V1 Slider 0-255   app → ESP32 (PWM)  y la Raspberry lo lee para su LED
+// V2 LED virtual    ESP32 → app (botón físico lo prende/apaga)
+// V3 Texto          ESP32 → app (estado del botón)
+// V4 Contador       Raspberry → app y → ESP32
+// V5 Switch 0/1     app → Raspberry (GPIO18)
 
 BlynkTimer timer;
 int lastBtn = HIGH;
+int ledVirtual = 0;
 
 // ---------- Conexión WiFi Enterprise ----------
 bool connectWiFi() {
@@ -49,48 +55,39 @@ bool connectWiFi() {
   return WiFi.status() == WL_CONNECTED;
 }
 
-int v2State = 0;
-
-// ---------- Mandar un valor al dispositivo de la otra placa (HTTP API) ----------
-void pushToPeer(const char* pin, int value) {
-  HTTPClient http;
-  String url = String("http://ny3.blynk.cloud/external/api/update?token=") +
-               PEER_AUTH_TOKEN + "&" + pin + "=" + value;
-  http.begin(url);
-  int code = http.GET();
-  http.end();
-  Serial.printf("-> peer %s=%d (HTTP %d)\n", pin, value, code);
-}
-
-// ---------- Parte A: V1 (botón de la ESP32 #1) → LED físico ----------
+// ---------- Parte A: Slider V1 → PWM del LED ----------
 BLYNK_CONNECTED() {
   Blynk.syncVirtual(V1, V2);
-  Blynk.virtualWrite(V3, "ESP32 #2 online");
+  Blynk.virtualWrite(V3, "ESP32 online");
 }
 
 BLYNK_WRITE(V1) {
   int v = constrain(param.asInt(), 0, 255);
-  ledcWrite(LED_PIN, v <= 1 ? v * 255 : v);   // switch 0/1 → apagado/encendido; slider → PWM
-  Serial.printf("V1 = %d -> LED\n", v);
+  ledcWrite(LED_PIN, v);
+  Serial.printf("Slider V1 = %d -> PWM\n", v);
 }
 
 BLYNK_WRITE(V2) {
-  v2State = param.asInt() ? 1 : 0;   // mantener sincronizado si se cambia desde la app
+  ledVirtual = param.asInt() ? 255 : 0;   // mantener sincronizado al reconectar
 }
 
-// ---------- Parte B: Botón físico → V2 (toggle) aquí y en la ESP32 #1 + V3 ----------
+// ---------- Raspberry → ESP32: contador V4 ----------
+BLYNK_WRITE(V4) {
+  Serial.printf("Contador de la Raspberry (V4) = %d\n", param.asInt());
+}
+
+// ---------- Parte B: Botón físico → LED virtual V2 (toggle) + texto V3 ----------
 void readButton() {
   int s = digitalRead(BUTTON_PIN);
   if (s != lastBtn) {
     lastBtn = s;
     if (s == LOW) {                  // flanco de bajada = presionado
-      v2State = !v2State;
-      if (Blynk.connected()) Blynk.virtualWrite(V2, v2State);
-      pushToPeer("V2", v2State);     // la ESP32 #1 prende su LED con V2
+      ledVirtual = ledVirtual ? 0 : 255;
+      if (Blynk.connected()) Blynk.virtualWrite(V2, ledVirtual);
     }
     const char* msg = (s == LOW) ? "Boton PRESIONADO" : "Boton libre";
     if (Blynk.connected()) Blynk.virtualWrite(V3, msg);
-    Serial.printf("%s  (V2 = %d)\n", msg, v2State);
+    Serial.printf("%s  (V2 = %d)\n", msg, ledVirtual);
   }
 }
 
@@ -108,7 +105,7 @@ void setup() {
   Serial.begin(115200);
   delay(1000);
   Serial.println("\n=== INICIO ===");
-  pinMode(BUTTON_PIN, INPUT);   // GPIO34 no soporta INPUT_PULLUP
+  pinMode(BUTTON_PIN, INPUT_PULLUP);
   ledcAttach(LED_PIN, 5000, 8);
 
   connectWiFi();

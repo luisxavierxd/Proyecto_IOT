@@ -1,0 +1,15 @@
+[Unit]
+Description=Practica 2 - Raspberry <-> Blynk
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=iot
+WorkingDirectory=/home/iot/practica2
+EnvironmentFile=/home/iot/practica2/blynk.env
+ExecStart=/usr/bin/python3 -u /home/iot/practica2/blynk_rasp.py
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

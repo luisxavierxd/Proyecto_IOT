@@ -8,6 +8,3 @@
 #define WIFI_IDENTITY "A0xxxxxxx"
 #define WIFI_USERNAME "A0xxxxxxx"
 #define WIFI_PASSWORD "xxxxxxxx"
-
-// Token del dispositivo de la OTRA placa
-#define PEER_AUTH_TOKEN "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
