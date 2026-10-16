@@ -15,7 +15,7 @@ con el mismo token, porque Blynk solo admite una conexión de hardware por token
 ## Conexiones
 
 ```
-ESP32  GPIO18 ── botón ── GND        (INPUT_PULLUP)
+ESP32  GPIO34 ── botón ── GND        (pull-up externa 10 kΩ a 3V3; GPIO34 no tiene interna)
 ESP32  GPIO2  = LED integrado
 RPi    GPIO18 (pin 12) ── 330 Ω ── LED ── GND (pin 14)
 ```
