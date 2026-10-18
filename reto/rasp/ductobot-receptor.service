@@ -1,0 +1,16 @@
+# Plantilla: instalar.sh cambia __USUARIO__ y __RASP__ y la copia a /etc/systemd/system/
+[Unit]
+Description=Ductobot: receptor serial de la S3 (InfluxDB + MySQL)
+After=network-online.target docker.service
+Wants=network-online.target
+
+[Service]
+User=__USUARIO__
+WorkingDirectory=__RASP__/receptor
+ExecStart=__RASP__/receptor/venv/bin/python receptor.py
+Environment=PYTHONUNBUFFERED=1
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target

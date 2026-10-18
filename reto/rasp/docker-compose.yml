@@ -1,0 +1,88 @@
+# Stack de Ductobot en la Raspberry Pi 5 (basado en el localDashboard de TelemetryStack).
+# Uso: docker compose up -d
+#   InfluxDB  → http://<pi>:8087   (series de tiempo, bucket "ductobot")
+#   Grafana   → http://<pi>:3001   (dashboards de Influx y de MySQL)
+#   MySQL     → <pi>:3306          (base "ductobot", para lo que el curso pida en SQL)
+#   Adminer   → http://<pi>:8081   (ver y consultar MySQL desde el navegador)
+#
+# El receptor serial (receptor/receptor.py) corre fuera de Docker, como servicio de systemd,
+# porque usa el puerto de la S3 y hay que poder detenerlo para flashearla (flashear.sh).
+# Escribe lo mismo en las dos bases; cada una se puede apagar en .env (USAR_INFLUX / USAR_MYSQL).
+
+name: ductobot
+
+services:
+
+  influxdb:
+    image: influxdb:2.7
+    container_name: ductobot-influx
+    restart: unless-stopped
+    ports:
+      - "8087:8086"
+    environment:
+      - DOCKER_INFLUXDB_INIT_MODE=setup
+      - DOCKER_INFLUXDB_INIT_USERNAME=admin
+      - DOCKER_INFLUXDB_INIT_PASSWORD=${INFLUX_PASSWORD}
+      - DOCKER_INFLUXDB_INIT_ORG=${INFLUX_ORG}
+      - DOCKER_INFLUXDB_INIT_BUCKET=ductobot
+      - DOCKER_INFLUXDB_INIT_ADMIN_TOKEN=${INFLUX_TOKEN}
+    volumes:
+      - influxdb-data:/var/lib/influxdb2
+      - influxdb-config:/etc/influxdb2
+
+  mysql:
+    image: mysql:8.4
+    container_name: ductobot-mysql
+    restart: unless-stopped
+    ports:
+      - "3306:3306"
+    environment:
+      - MYSQL_ROOT_PASSWORD=${MYSQL_ROOT_PASSWORD}
+      - MYSQL_DATABASE=ductobot
+      - MYSQL_USER=${MYSQL_USER}
+      - MYSQL_PASSWORD=${MYSQL_PASSWORD}
+      - TZ=UTC
+    volumes:
+      - mysql-data:/var/lib/mysql
+      # Solo corre la primera vez (con el volumen vacío): crea tablas y vistas
+      - ./mysql/init:/docker-entrypoint-initdb.d:ro
+
+  adminer:
+    image: adminer:4.8.1
+    container_name: ductobot-adminer
+    restart: unless-stopped
+    ports:
+      - "8081:8080"
+    environment:
+      - ADMINER_DEFAULT_SERVER=mysql
+    depends_on:
+      - mysql
+
+  grafana:
+    # Fijada: en TelemetryStack "latest" rompió paneles
+    image: grafana/grafana:11.4.0
+    container_name: ductobot-grafana
+    restart: unless-stopped
+    ports:
+      - "3001:3000"
+    environment:
+      - GF_SECURITY_ADMIN_PASSWORD=${GF_PASSWORD}
+      - GF_USERS_ALLOW_SIGN_UP=false
+      - GF_DASHBOARDS_MIN_REFRESH_INTERVAL=1s
+      # las leen los YAML de grafana/provisioning
+      - INFLUX_TOKEN=${INFLUX_TOKEN}
+      - INFLUX_ORG=${INFLUX_ORG}
+      - MYSQL_USER=${MYSQL_USER}
+      - MYSQL_PASSWORD=${MYSQL_PASSWORD}
+    volumes:
+      - grafana-data:/var/lib/grafana
+      - ./grafana/provisioning:/etc/grafana/provisioning
+    depends_on:
+      - influxdb
+      - mysql
+
+volumes:
+  influxdb-data:
+  influxdb-config:
+  mysql-data:
+  grafana-data:

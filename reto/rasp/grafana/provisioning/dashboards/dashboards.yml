@@ -1,0 +1,11 @@
+apiVersion: 1
+
+# Carga los JSON de la carpeta ductobot/ (uno con Influx y otro con MySQL, mismos paneles)
+providers:
+  - name: Ductobot
+    type: file
+    disableDeletion: false
+    updateIntervalSeconds: 30
+    allowUiUpdates: true
+    options:
+      path: /etc/grafana/provisioning/dashboards/ductobot

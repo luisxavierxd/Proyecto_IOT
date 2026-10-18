@@ -1,0 +1,29 @@
+apiVersion: 1
+
+# Las dos bases que llena el receptor. Las variables vienen del environment de grafana (docker-compose.yml).
+datasources:
+  - name: InfluxDB-Ductobot
+    uid: influx-ductobot
+    type: influxdb
+    access: proxy
+    url: http://influxdb:8086
+    jsonData:
+      version: Flux
+      organization: ${INFLUX_ORG}
+      defaultBucket: ductobot
+    secureJsonData:
+      token: ${INFLUX_TOKEN}
+    isDefault: true
+    editable: true
+
+  - name: MySQL-Ductobot
+    uid: mysql-ductobot
+    type: mysql
+    url: mysql:3306
+    user: ${MYSQL_USER}
+    jsonData:
+      database: ductobot
+      maxOpenConns: 10
+    secureJsonData:
+      password: ${MYSQL_PASSWORD}
+    editable: true

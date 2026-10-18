@@ -1,0 +1,276 @@
+#!/usr/bin/env python3
+"""Receptor de Ductobot: lee la telemetría de la S3 por el CH343 y la guarda en InfluxDB y MySQL.
+También le manda a la S3, cada segundo, el estado de la Pi (sirve de heartbeat para su pantalla).
+
+Protocolo (ver esp32-s3/src/enlace_pi.cpp): una línea de JSON por mensaje.
+  S3 -> Pi  {"t":"tel", ...}  telemetría del robot, cada 500 ms
+            {"t":"cmd", ...}  botón presionado en la pantalla
+  Pi -> S3  {"t":"pi", ...}   estado de la Pi, cada 1 s
+Las líneas que no son JSON son mensajes de diagnóstico de la S3: solo se muestran en el log.
+
+Uso:
+  python receptor.py                 # busca solo el CH343
+  python receptor.py --puerto /dev/ttyACM0
+  python receptor.py --simular       # sin S3: inventa telemetría para probar las bases y Grafana
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import logging
+import math
+import os
+import random
+import sys
+import time
+from datetime import datetime, timezone
+from pathlib import Path
+
+from escritores import EscritorInflux, EscritorMySQL
+from estado_pi import EstadoPi
+from reconexion import ReconnectingPort
+
+log = logging.getLogger("receptor")
+
+PERIODO_ESTADO_PI_S = 1.0
+VID_CH343 = 0x1A86
+
+
+# ─── Configuración (.env, igual que TelemetryStack) ───
+def cargar_env(ruta: Path) -> None:
+    if not ruta.exists():
+        return
+    for linea in ruta.read_text(encoding="utf-8").splitlines():
+        linea = linea.strip()
+        if linea and not linea.startswith("#") and "=" in linea:
+            k, v = linea.split("=", 1)
+            os.environ.setdefault(k.strip(), v.strip())
+
+
+def argumentos() -> argparse.Namespace:
+    p = argparse.ArgumentParser(description="Receptor serial de Ductobot (S3 -> InfluxDB + MySQL)")
+    p.add_argument("--puerto", default=os.environ.get("PUERTO") or None, help="vacío = buscar el CH343")
+    p.add_argument("--baudios", type=int, default=int(os.environ.get("BAUDIOS", "115200")))
+    p.add_argument("--corrida", default=datetime.now().strftime("%Y%m%d-%H%M%S"),
+                   help="nombre de esta corrida (por defecto, fecha y hora de arranque)")
+    p.add_argument("--simular", action="store_true", help="no usar la S3; generar datos falsos")
+    p.add_argument("--sin-influx", action="store_true")
+    p.add_argument("--sin-mysql", action="store_true")
+    return p.parse_args()
+
+
+# ─── Puerto serie ───
+def buscar_ch343() -> str:
+    from serial.tools import list_ports
+
+    for p in list_ports.comports():
+        if p.vid == VID_CH343:
+            return p.device
+    raise OSError("no encuentro el CH343 (USB 1a86:xxxx); ¿está conectada la S3?")
+
+
+def abridor(puerto: str | None, baudios: int):
+    import serial
+
+    def abrir():
+        s = serial.Serial()
+        s.port = puerto or buscar_ch343()
+        s.baudrate = baudios
+        s.timeout = 0
+        # Sin esto, el auto-reset del CH343 (DTR/RTS) reinicia la S3 o la deja en modo descarga
+        s.dtr = False
+        s.rts = False
+        s.open()
+        return s
+
+    return abrir
+
+
+class FuenteSimulada:
+    """Se comporta como el puerto, pero inventa lo que mandaría la S3 (mismo JSON)."""
+
+    is_open = True
+
+    def __init__(self) -> None:
+        self.t0 = time.monotonic()
+        self.ultimo = 0.0
+        self.seq = 0
+        self.dist = 0.0
+
+    def read(self) -> bytes:
+        ahora = time.monotonic()
+        if ahora - self.ultimo < 0.5:
+            return b""
+        self.ultimo = ahora
+        t = (ahora - self.t0) % 60
+        if t < 0.6:
+            self.dist = 0.0
+        vel = 0.3 + 0.08 * math.sin(ahora / 2.5)
+        self.dist += vel * 0.5
+        tds = 250 + 40 * math.sin(self.dist * 0.8) + random.uniform(-15, 15)
+        if 6 < self.dist < 9:
+            tds += 750 * math.sin((self.dist - 6) / 3 * math.pi)
+        self.seq += 1
+        msg = {"t": "tel", "seq": self.seq, "boya": 1, "dist": round(self.dist, 2), "vel": round(vel, 2),
+               "rumbo": round((90 + 35 * math.sin(ahora / 7)) % 360, 1), "tds": round(tds),
+               "alarma": int(tds > 900), "rssi": random.randint(-70, -55), "perd": 0.3}
+        return (json.dumps(msg) + "\n").encode()
+
+    def write(self, data: bytes) -> bool:
+        return True
+
+    def close(self) -> None:
+        pass
+
+
+# ─── Receptor ───
+class Receptor:
+    def __init__(self, corrida: str, influx: EscritorInflux | None, mysql: EscritorMySQL | None) -> None:
+        self.corrida = corrida
+        self.influx = influx
+        self.mysql = mysql
+        self.tags = {"corrida": corrida, "equipo": "ductobot"}
+        self.mensajes = 0
+        self.errores = 0
+
+    def linea(self, texto: str) -> None:
+        if not texto.startswith("{"):
+            log.info("[s3] %s", texto)
+            return
+        try:
+            msg = json.loads(texto)
+        except json.JSONDecodeError:
+            self.errores += 1
+            log.debug("linea cortada: %r", texto)
+            return
+        self.mensajes += 1
+        ahora = datetime.now(timezone.utc)
+        tipo = msg.get("t")
+        if tipo == "tel":
+            self.telemetria(msg, ahora)
+        elif tipo == "cmd":
+            self.evento(msg, ahora)
+
+    def telemetria(self, m: dict, ts: datetime) -> None:
+        def num(k):  # float o None si no vino
+            v = m.get(k)
+            return float(v) if isinstance(v, (int, float)) else None
+
+        fila = {
+            "seq": m.get("seq"),
+            "boya_ok": int(bool(m.get("boya"))),
+            "distancia_m": num("dist"),
+            "velocidad_ms": num("vel"),
+            "rumbo_deg": num("rumbo"),
+            "tds_ppm": num("tds"),
+            "alarma": int(bool(m.get("alarma"))),
+            "rssi_dbm": num("rssi"),
+            "perdidas_pct": num("perd"),
+        }
+        if self.influx:
+            self.influx.escribir("telemetria", fila, self.tags, ts)
+        if self.mysql:
+            self.mysql.escribir("telemetria", {"ts": ts.replace(tzinfo=None), "corrida": self.corrida, **fila})
+
+    def evento(self, m: dict, ts: datetime) -> None:
+        boton = str(m.get("boton", ""))[:16]
+        activo = int(bool(m.get("activo")))
+        log.info("boton: %s (activo=%d)", boton, activo)
+        if self.influx:
+            self.influx.escribir("eventos", {"activo": activo}, {**self.tags, "boton": boton}, ts)
+        if self.mysql:
+            self.mysql.escribir("eventos", {"ts": ts.replace(tzinfo=None), "corrida": self.corrida,
+                                            "boton": boton, "activo": activo})
+
+    def estado_pi(self, e: dict) -> None:
+        ts = datetime.now(timezone.utc)
+        fila = {"temp_cpu": float(e["temp"]), "internet": int(e["inet"]), "tailscale": int(e["tailscale"]),
+                "gopro": int(e["gopro"]), "coral": int(e["coral"]), "fps_inferencia": float(e["fps"]),
+                "detecciones": int(e["det"])}
+        if self.influx:
+            self.influx.escribir("estado_pi", fila, self.tags, ts)
+        if self.mysql:
+            self.mysql.escribir("estado_pi", {"ts": ts.replace(tzinfo=None), "corrida": self.corrida, **fila})
+
+    def reintentar_bases(self) -> None:
+        if self.influx:
+            self.influx.vaciar()
+        if self.mysql:
+            self.mysql.vaciar()
+
+
+def main() -> None:
+    cargar_env(Path(__file__).resolve().parent.parent / ".env")
+    args = argumentos()
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s", datefmt="%H:%M:%S")
+
+    try:
+        influx = None
+        if os.environ.get("USAR_INFLUX", "1") == "1" and not args.sin_influx:
+            influx = EscritorInflux(os.environ.get("INFLUX_URL", "http://localhost:8087"), os.environ["INFLUX_TOKEN"],
+                                    os.environ["INFLUX_ORG"], os.environ.get("INFLUX_BUCKET", "ductobot"))
+        mysql = None
+        if os.environ.get("USAR_MYSQL", "1") == "1" and not args.sin_mysql:
+            mysql = EscritorMySQL(os.environ.get("MYSQL_HOST", "localhost"), int(os.environ.get("MYSQL_PORT", "3306")),
+                                  os.environ["MYSQL_USER"], os.environ["MYSQL_PASSWORD"], "ductobot")
+    except ImportError as exc:
+        sys.exit(f"Falta una librería ({exc.name}). Instalar: pip install -r requirements.txt")
+    except KeyError as exc:
+        sys.exit(f"Falta {exc} en ../.env (copiar .env.example)")
+
+    receptor = Receptor(args.corrida, influx, mysql)
+    log.info("corrida %s | influx=%s mysql=%s", args.corrida, "si" if influx else "no", "si" if mysql else "no")
+
+    if args.simular:
+        puerto = FuenteSimulada()
+        log.info("modo simulado (sin S3)")
+    else:
+        puerto = ReconnectingPort(
+            abridor(args.puerto, args.baudios),
+            backoff_min_s=0.5,
+            backoff_max_s=5.0,
+            on_open=lambda re: log.info("S3 %s en %s", "reconectada" if re else "conectada", puerto.port.port),
+            on_lost=lambda exc: log.warning("S3 desconectada (%s)", exc),
+        )
+
+    estado = EstadoPi()
+    bufer = b""
+    ultimo_estado = 0.0
+    ultimo_aviso = 0.0
+    try:
+        while True:
+            datos = puerto.read()
+            if datos:
+                bufer += datos
+                *lineas, bufer = bufer.split(b"\n")
+                for l in lineas:
+                    texto = l.decode("utf-8", errors="replace").strip()
+                    if texto:
+                        receptor.linea(texto)
+                if len(bufer) > 4096:  # basura sin saltos de línea
+                    bufer = b""
+
+            ahora = time.monotonic()
+            if ahora - ultimo_estado >= PERIODO_ESTADO_PI_S:
+                ultimo_estado = ahora
+                e = estado.leer()
+                if puerto.is_open:
+                    msg = {"t": "pi", **{k: int(v) if isinstance(v, bool) else v for k, v in e.items()}}
+                    puerto.write((json.dumps(msg, separators=(",", ":")) + "\n").encode())
+                receptor.estado_pi(e)
+                receptor.reintentar_bases()
+
+            if not puerto.is_open and ahora - ultimo_aviso > 30:
+                ultimo_aviso = ahora
+                log.warning("esperando a la S3: %s", getattr(puerto, "last_error", ""))
+
+            time.sleep(0.01)
+    except KeyboardInterrupt:
+        log.info("fin: %d mensajes, %d lineas con error", receptor.mensajes, receptor.errores)
+    finally:
+        puerto.close()
+
+
+if __name__ == "__main__":
+    main()
