@@ -131,6 +131,78 @@ flowchart LR
     gnd["GND común<br/>buck, S3, módulo, Pi"]
 ```
 
+### Diagrama pin a pin: pantalla ↔ S3
+
+Cada renglón es un cable. A la izquierda (azul) está el pin de la S3 y a la derecha (verde) el pin del módulo SSD1963. Los nombres del módulo son los que trae impresos junto al conector. La línea punteada es T_IRQ, que está cableada pero no se usa.
+
+```mermaid
+flowchart LR
+    classDef s3 fill:#1c4f8a,stroke:#0d2b4d,color:#fff
+    classDef mod fill:#2b7a3d,stroke:#14431f,color:#fff
+    classDef pwr fill:#a8321e,stroke:#5c1a0f,color:#fff
+    classDef gnd fill:#333,stroke:#000,color:#fff
+
+    subgraph datos["Bus de datos: 16 bits en paralelo (RGB565)"]
+        direction LR
+        g4["GPIO 4"]:::s3 --- db0["DB0"]:::mod
+        g5["GPIO 5"]:::s3 --- db1["DB1"]:::mod
+        g6["GPIO 6"]:::s3 --- db2["DB2"]:::mod
+        g7["GPIO 7"]:::s3 --- db3["DB3"]:::mod
+        g15["GPIO 15"]:::s3 --- db4["DB4"]:::mod
+        g16["GPIO 16"]:::s3 --- db5["DB5"]:::mod
+        g17["GPIO 17"]:::s3 --- db6["DB6"]:::mod
+        g18["GPIO 18"]:::s3 --- db7["DB7"]:::mod
+        g8["GPIO 8"]:::s3 --- db8["DB8"]:::mod
+        g3["GPIO 3"]:::s3 --- db9["DB9"]:::mod
+        g9["GPIO 9"]:::s3 --- db10["DB10"]:::mod
+        g10["GPIO 10"]:::s3 --- db11["DB11"]:::mod
+        g11["GPIO 11"]:::s3 --- db12["DB12"]:::mod
+        g12["GPIO 12"]:::s3 --- db13["DB13"]:::mod
+        g13["GPIO 13"]:::s3 --- db14["DB14"]:::mod
+        g14["GPIO 14"]:::s3 --- db15["DB15"]:::mod
+    end
+
+    subgraph control["Control del SSD1963"]
+        direction LR
+        g39["GPIO 39"]:::s3 -- "escritura" --- wr["WR"]:::mod
+        g40["GPIO 40"]:::s3 -- "comando / dato" --- rs["RS"]:::mod
+        g41["GPIO 41"]:::s3 -- "selección" --- cs["CS"]:::mod
+        g42["GPIO 42"]:::s3 -- "reset" --- rest["REST"]:::mod
+        g48["GPIO 48"]:::s3 -- "lectura (obligatorio)" --- rd["RD"]:::mod
+    end
+
+    subgraph touch["Touch XPT2046 por SPI"]
+        direction LR
+        g47["GPIO 47"]:::s3 -- "reloj" --- tclk["T_CLK"]:::mod
+        g21["GPIO 21"]:::s3 -- "MOSI" --- tdin["T_DIN"]:::mod
+        g1["GPIO 1"]:::s3 -- "MISO" --- tdo["T_DO"]:::mod
+        g2["GPIO 2"]:::s3 -- "selección" --- tcs["T_CS"]:::mod
+        g38["GPIO 38"]:::s3 -. no se usa .- tirq["T_IRQ"]:::mod
+    end
+
+    subgraph energia["Alimentación"]
+        direction LR
+        buck["Buck 5 V 3 A"]:::pwr -- "con capacitores<br/>1000 µF + 2.2 µF + 0.22 µF" --- m5["5V"]:::mod
+        buck -- "directo, sin resistencia" --- led["LED_A"]:::mod
+        buck --- s5["5V de la S3"]:::s3
+        s33["3V3 de la S3"]:::s3 --- m33["3.3V"]:::mod
+        s33 -- "4.7 kΩ" --- g0["GPIO 0"]:::s3
+        tierra["GND común<br/>buck, S3, Pi"]:::gnd --- mgnd["GND"]:::mod
+    end
+```
+
+Resumen del bus por grupos, útil para cablear con jumpers de colores:
+
+| Grupo | GPIO de la S3, en orden | Pines del módulo |
+|---|---|---|
+| Datos bajos | 4, 5, 6, 7, 15, 16, 17, 18 | DB0 … DB7 |
+| Datos altos | 8, 3, 9, 10, 11, 12, 13, 14 | DB8 … DB15 |
+| Control | 39, 40, 41, 42, 48 | WR, RS, CS, REST, RD |
+| Touch | 47, 21, 1, 2, (38) | T_CLK, T_DIN, T_DO, T_CS, (T_IRQ) |
+| Energía | 5V, 3V3, GND | 5V + LED_A, 3.3V, GND |
+
+Ojo con DB8 y DB9: van a GPIO **8** y **3**, no en orden. Si están al revés, la pantalla sí prende (los comandos solo usan DB0–DB7), pero los tonos de verde salen mal (en RGB565 los bits 5 a 10 son el verde).
+
 ## Cómo está armado el firmware
 
 | Archivo | Qué es |
