@@ -4,6 +4,7 @@ import { DashboardView } from "./DashboardView";
 import { Feed, type FeedStatus } from "./feed";
 import { fmtClock } from "./fields";
 import { query } from "./influx";
+import { leaksFrom, newestLeak } from "./leaks";
 import { buildFlux, grafanaBase, grafanaLink, runsFlux, runsFromRows, type RunInfo } from "./queries";
 import type { PanelCtx } from "./readings";
 import { emptySession, numericFields, type Session } from "./session";
@@ -55,11 +56,12 @@ export default function App() {
     polling: false,
     lastData: NaN,
     lastOk: NaN,
-    seen: { telemetria: NaN, estado_pi: NaN, eventos: NaN },
+    seen: { telemetria: NaN, estado_pi: NaN, eventos: NaN, fugas: NaN },
   });
   const [follow, setFollow] = useState(true);
   const [cursor, setCursor] = useState(NaN);
   const [wallNow, setWallNow] = useState(() => Date.now());
+  const [leak, setLeak] = useState(NaN); // fuga seleccionada (su _time)
   const feed = useRef<Feed | null>(null);
 
   // configuración (org, bucket, URL de Grafana) que entrega el proxy (Caddy o Vite)
@@ -136,6 +138,7 @@ export default function App() {
     feed.current.start(r);
     setFollow(true);
     setCursor(NaN);
+    setLeak(NaN);
   }, [runKey, config]);
 
   const pickRun = (id: string) => {
@@ -154,10 +157,15 @@ export default function App() {
   }, []);
 
   const fields = useMemo(() => numericFields(session), [session]);
+  const fugas = session.tables.fugas;
+  const leaks = useMemo(() => leaksFrom(fugas, now), [fugas, now]);
+  // clic en la fuga ya elegida = quitar la selección
+  const pickLeak = useCallback((t: number) => setLeak((cur) => (cur === t ? NaN : t)), []);
   const ctx: PanelCtx = useMemo(
-    () => ({ session, now, seek, live: liveFollow, polling, wallNow, seen: status.seen, fields }),
-    [session, now, seek, liveFollow, polling, wallNow, status.seen, fields],
+    () => ({ session, now, seek, live: liveFollow, polling, wallNow, seen: status.seen, fields, leaks, leak, pickLeak }),
+    [session, now, seek, liveFollow, polling, wallNow, status.seen, fields, leaks, leak, pickLeak],
   );
+  const freshLeak = newestLeak(leaks, now);
 
   const grafana = config
     ? grafanaLink(
@@ -187,6 +195,14 @@ export default function App() {
           </div>
         </div>
         <div className="top-actions">
+          {run && (
+            <span
+              className={`leak-kpi ${leaks.length ? "has" : ""} ${freshLeak ? "fresh" : ""}`}
+              title={freshLeak ? `Fuga nueva a ${freshLeak.distancia.toFixed(1)} m` : "Fugas registradas en esta corrida"}
+            >
+              <span className="num">{leaks.length}</span> {leaks.length === 1 ? "fuga" : "fugas"}
+            </span>
+          )}
           <StatusPill
             status={
               run

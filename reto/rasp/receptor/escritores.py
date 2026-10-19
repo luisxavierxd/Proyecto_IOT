@@ -59,12 +59,13 @@ class EscritorInflux:
 
 # ─── MySQL ───
 class EscritorMySQL:
-    def __init__(self, host: str, port: int, usuario: str, clave: str, base: str) -> None:
+    def __init__(self, host: str, port: int, usuario: str, clave: str, base: str, al_conectar: list[str] = ()) -> None:
         import pymysql
 
         self.pymysql = pymysql
         self.cfg = dict(host=host, port=port, user=usuario, password=clave, database=base,
                         autocommit=True, connect_timeout=5)
+        self.al_conectar = list(al_conectar)  # SQL que corre en cada conexión (p. ej. CREATE TABLE IF NOT EXISTS)
         self.con = None
         self.pendientes: deque = deque(maxlen=MAX_PENDIENTES)
         self.siguiente_intento = 0.0
@@ -83,6 +84,9 @@ class EscritorMySQL:
         try:
             if self.con is None:
                 self.con = self.pymysql.connect(**self.cfg)
+                with self.con.cursor() as cur:
+                    for sql in self.al_conectar:
+                        cur.execute(sql)
             with self.con.cursor() as cur:
                 while self.pendientes:
                     sql, valores = self.pendientes[0]

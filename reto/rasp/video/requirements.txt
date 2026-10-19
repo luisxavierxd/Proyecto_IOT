@@ -1,0 +1,4 @@
+Pillow>=10.0
+numpy>=1.26
+# Detector en el Coral (opcional; solo se usa si existe ../modelos/fugas_edgetpu.tflite)
+ai-edge-litert>=1.2; platform_machine == "aarch64"

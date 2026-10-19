@@ -4,6 +4,8 @@
 # - Reenvía SOLO "POST /api/v2/query" a InfluxDB e inyecta el token del lado del servidor.
 #   Cualquier otra ruta /api/* (write, delete, buckets…) se rechaza con 403.
 # - /config.json entrega org, bucket y la URL de Grafana (sin secretos).
+# - /video/* va al servicio de video de la Pi (GoPro, puerto 8090 del host): GET para todo (stream,
+#   snapshot, estado, fotos) y POST solo para /video/captura. Lo demás responde 403.
 #
 # Variables de entorno (las pone docker-compose.yml):
 #   INFLUX_URL         http://influxdb:8086 (servicio de InfluxDB del mismo compose)
@@ -11,7 +13,16 @@
 #   INFLUX_ORG         org de InfluxDB
 #   INFLUX_BUCKET      bucket (ductobot)
 #   GRAFANA_URL        opcional; vacío = la página usa http://<misma máquina>:3001
+#   VIDEO_URL          servicio de video (http://host.docker.internal:8090, el host de la Pi)
 #   PORT               puerto de escucha (80 por defecto)
+
+# Servicio de video. flush_interval -1: el MJPEG sale cuadro por cuadro, sin buffer.
+(video_proxy) {
+	reverse_proxy {$VIDEO_URL:http://host.docker.internal:8090} {
+		flush_interval -1
+		header_up -Cookie
+	}
+}
 
 :{$PORT:80} {
 	encode gzip
@@ -30,6 +41,23 @@
 
 	handle /api/* {
 		respond "Solo se permite POST /api/v2/query (solo lectura)." 403
+	}
+
+	handle_path /video/* {
+		@captura {
+			method POST
+			path /captura
+		}
+		@lectura method GET HEAD
+		handle @captura {
+			import video_proxy
+		}
+		handle @lectura {
+			import video_proxy
+		}
+		handle {
+			respond "Video: solo GET, y POST /video/captura." 403
+		}
 	}
 
 	handle /config.json {

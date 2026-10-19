@@ -21,11 +21,12 @@ function table(rows: Row[]) {
   return t.snapshot();
 }
 
-function session(tel: Row[], pi: Row[] = [], ev: Row[] = []): Session {
+function session(tel: Row[], pi: Row[] = [], ev: Row[] = [], fugas: Row[] = []): Session {
   const s = emptySession();
   s.tables.telemetria = table(tel);
   s.tables.estado_pi = table(pi);
   s.tables.eventos = table(ev);
+  s.tables.fugas = table(fugas);
   return s;
 }
 
@@ -37,8 +38,11 @@ function ctx(s: Session, over: Partial<PanelCtx> = {}): PanelCtx {
     live: false,
     polling: false,
     wallNow: 10_000,
-    seen: { telemetria: NaN, estado_pi: NaN, eventos: NaN },
+    seen: { telemetria: NaN, estado_pi: NaN, eventos: NaN, fugas: NaN },
     fields: [],
+    leaks: [],
+    leak: NaN,
+    pickLeak: () => {},
     ...over,
   };
 }
@@ -135,6 +139,13 @@ describe("lecturas y alertas", () => {
     expect(ids).not.toContain("pi-stale");
     const c2 = { ...c, seen: { telemetria: 19_500, estado_pi: 10_000, eventos: NaN } };
     expect(activeAlerts(c2).map((a) => a.id)).toEqual(["pi-stale"]);
+  });
+  it("fuga nueva (últimos 60 s) va primero; una vieja ya no alerta", () => {
+    const s = session(tel, [], [], [{ _time: 8_000, distancia_m: 7.4, origen: "camara" }]);
+    const a = activeAlerts(ctx(s));
+    expect(a[0].id).toBe("fuga");
+    expect(a[0].text).toContain("7.4 m");
+    expect(activeAlerts(ctx(s, { now: 80_000 })).map((x) => x.id)).not.toContain("fuga");
   });
   it("sin datos no hay alertas ni errores", () => {
     expect(activeAlerts(ctx(emptySession()))).toEqual([]);

@@ -1,20 +1,24 @@
-// Datos en memoria (de TelemetryStack): por measurement (telemetria, estado_pi, eventos), tiempos
+// Datos en memoria (de TelemetryStack): por measurement (telemetria, estado_pi, eventos, fugas), tiempos
 // ordenados (ms epoch) y columnas numéricas alineadas. TableBuffer recibe filas de InfluxDB
 // (consultas incrementales con solape) sin duplicar ni dejar huecos, y entrega instantáneas.
 import type { Row } from "./influx";
 
 /** Measurements que escribe reto/rasp/receptor/receptor.py. */
-export type MeasKey = "telemetria" | "estado_pi" | "eventos";
-export const MEAS_KEYS: MeasKey[] = ["telemetria", "estado_pi", "eventos"];
+export type MeasKey = "telemetria" | "estado_pi" | "eventos" | "fugas";
+export const MEAS_KEYS: MeasKey[] = ["telemetria", "estado_pi", "eventos", "fugas"];
 
 export const MEAS_LABEL: Record<MeasKey, string> = {
   telemetria: "Telemetría del robot",
   estado_pi: "Raspberry Pi",
   eventos: "Botones de la tablet",
+  fugas: "Fugas",
 };
 
-/** Columnas de texto que se conservan (tags útiles); el resto de strings se ignora. */
-const TAG_COLUMNS = new Set(["boton"]);
+/**
+ * Columnas de texto que se conservan; el resto de strings se ignora. boton (eventos), origen
+ * (tag de fugas: camara | tds | manual) y foto (campo string de fugas: archivo en /video/fotos/).
+ */
+const TAG_COLUMNS = new Set(["boton", "origen", "foto"]);
 
 export interface Table {
   t: Float64Array;
@@ -37,7 +41,7 @@ export interface Session {
 
 export function emptySession(): Session {
   return {
-    tables: { telemetria: EMPTY_TABLE, estado_pi: EMPTY_TABLE, eventos: EMPTY_TABLE },
+    tables: { telemetria: EMPTY_TABLE, estado_pi: EMPTY_TABLE, eventos: EMPTY_TABLE, fugas: EMPTY_TABLE },
     t0: 0,
     t1: 0,
   };
@@ -169,10 +173,11 @@ export class TableBuffer {
   }
 }
 
-/** Campos numéricos graficables de cada measurement (los que tienen datos). */
+/** Campos numéricos graficables de cada measurement (los que tienen datos). Las fugas son eventos
+ * sueltos y tienen sus propios paneles (Tubería y Fugas), así que no salen en la gráfica libre. */
 export function numericFields(session: Session): { meas: MeasKey; fields: string[] }[] {
   const HIDDEN = new Set(["seq", "activo"]);
-  return MEAS_KEYS.map((meas) => ({
+  return MEAS_KEYS.filter((meas) => meas !== "fugas").map((meas) => ({
     meas,
     fields: [...session.tables[meas].num.keys()]
       .filter((f) => !HIDDEN.has(f) && hasField(session.tables[meas], f))

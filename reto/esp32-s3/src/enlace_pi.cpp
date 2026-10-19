@@ -3,10 +3,10 @@
 //
 //   S3 -> Pi, cada 500 ms (telemetría del robot):
 //     {"t":"tel","seq":123,"boya":1,"dist":12.34,"vel":0.31,"rumbo":245.0,"tds":350,"alarma":0,"rssi":-62,"perd":0.3}
-//   S3 -> Pi, al presionar un botón de la pantalla Video:
+//   S3 -> Pi, al presionar un botón de la pantalla Video ("captura" = Marcar fuga):
 //     {"t":"cmd","boton":"captura","activo":0}
 //   Pi -> S3, cada 1 s (también sirve de heartbeat: sin él por 2.5 s se marca "PI SIN ENLACE"):
-//     {"t":"pi","gopro":1,"coral":1,"inet":1,"tailscale":1,"fps":14.5,"temp":55.2,"det":0}
+//     {"t":"pi","gopro":1,"coral":1,"inet":1,"tailscale":1,"fps":14.5,"temp":55.2,"det":0,"fugas":2,"fuga_m":7.3}
 //
 // Los mensajes de diagnóstico (Serial.println normales) no empiezan con '{' y la Pi solo los muestra en su log.
 #include <ArduinoJson.h>
@@ -32,6 +32,8 @@ static void procesar_linea(const char *linea)
     estado.fps_inferencia = doc["fps"] | 0.0f;
     estado.temp_cpu = doc["temp"] | 0.0f;
     estado.detecciones = doc["det"] | 0;
+    estado.fugas = doc["fugas"] | 0;
+    estado.ultima_fuga_m = doc["fuga_m"] | -1.0f;
     ultimo_pi = millis();
     hubo_pi = true;
 }

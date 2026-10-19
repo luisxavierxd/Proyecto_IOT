@@ -1,0 +1,16 @@
+# Plantilla: instalar.sh cambia __USUARIO__ y __RASP__ y la copia a /etc/systemd/system/
+[Unit]
+Description=Ductobot: video de la GoPro (MJPEG + detector de fugas en el Coral)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=__USUARIO__
+WorkingDirectory=__RASP__/video
+ExecStart=__RASP__/video/venv/bin/python video.py
+Environment=PYTHONUNBUFFERED=1
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target

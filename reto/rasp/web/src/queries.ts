@@ -1,6 +1,7 @@
 // Consultas Flux del dashboard (adaptadas de TelemetryStack) para el esquema de Ductobot que escribe
-// reto/rasp/receptor/receptor.py: measurements telemetria, estado_pi y eventos, todas con los tags
-// corrida (p. ej. 20261018-175603) y equipo=ductobot; eventos además lleva el tag boton.
+// reto/rasp/receptor/receptor.py: measurements telemetria, estado_pi, eventos y fugas, todas con los
+// tags corrida (p. ej. 20261018-175603) y equipo=ductobot; eventos además lleva el tag boton y fugas
+// el tag origen (camara | tds | manual) con los campos distancia_m, confianza, tds_ppm y foto.
 import { fluxString, fluxTime, type Row } from "./influx";
 import type { MeasKey } from "./session";
 
@@ -30,7 +31,8 @@ export function buildFlux(bucket: string, s: FetchSpec): string {
     `  |> filter(fn: (r) => r._measurement == ${fluxString(s.meas)})`,
     `  |> filter(fn: (r) => r[${fluxString(RUN_TAG)}] == ${fluxString(s.run)})`,
   ];
-  if (s.every && s.every > 0 && s.meas !== "eventos")
+  // eventos y fugas son sucesos sueltos: nunca se promedian
+  if (s.every && s.every > 0 && s.meas !== "eventos" && s.meas !== "fugas")
     lines.push(`  |> aggregateWindow(every: ${Math.ceil(s.every)}ms, fn: mean, createEmpty: false)`);
   lines.push(
     `  |> pivot(rowKey: ["_time"], columnKey: ["_field"], valueColumn: "_value")`,

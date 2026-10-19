@@ -22,11 +22,37 @@ describe("tableros", () => {
     }
   });
 
-  it("Inspección trae brújula, números, TDS, perfil, Pi, enlace, alertas y eventos", () => {
+  it("Inspección trae video, tubería, fugas, brújula, números, TDS, perfil, Pi, enlace, alertas y eventos", () => {
     const kinds = defaultDashboards()[0].panels.map((p) => p.kind);
     expect(kinds).toEqual(
-      expect.arrayContaining(["compass", "stat", "tds", "profile", "chart", "pi", "link", "alerts", "events"]),
+      expect.arrayContaining([
+        "video",
+        "pipe",
+        "leaks",
+        "compass",
+        "stat",
+        "tds",
+        "profile",
+        "chart",
+        "pi",
+        "link",
+        "alerts",
+        "events",
+      ]),
     );
+  });
+
+  it("Inspección empieza con el video y las fugas, con la tubería debajo a todo lo ancho", () => {
+    const layout = defaultDashboards()[0].layout;
+    const at = (id: string) => layout.find((g) => g.i === id)!;
+    expect(at("video")).toMatchObject({ x: 0, y: 0 });
+    expect(at("fugas").y).toBe(0);
+    expect(at("tuberia")).toMatchObject({ x: 0, w: 12 });
+    expect(at("tuberia").y).toBe(at("video").h);
+  });
+
+  it("el selector de paneles ofrece video, tubería y fugas", () => {
+    expect(PANEL_KINDS.map((k) => k.kind)).toEqual(expect.arrayContaining(["video", "pipe", "leaks"]));
   });
 
   it("Diagnóstico grafica RSSI, pérdidas y temperatura del CPU", () => {

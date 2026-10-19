@@ -18,7 +18,11 @@ Robot ──ESP-NOW──► boya ──► S3 (tablet) ──USB CH343, JSON─
 | `receptor/receptor.py` | Lee la S3, escribe en las dos bases y le manda el estado de la Pi |
 | `receptor/escritores.py` | Escritura a Influx y MySQL; si una base se cae, guarda en memoria y reintenta |
 | `receptor/reconexion.py` | Puerto serie que se reabre solo (de ELYOS_ADC) |
-| `receptor/estado_pi.py` | Temperatura, internet, Tailscale y Coral de la Pi |
+| `receptor/estado_pi.py` | Temperatura, internet, Tailscale y Coral de la Pi; estado de la cámara |
+| `video/video.py` | Video de la GoPro (MJPEG en :8090) y detector de fugas en el Coral |
+| `video/conectar_gopro.sh` | Conecta la Pi a la Wi-Fi de la GoPro por el adaptador USB |
+| `modelos/` | Modelo del detector (no viene en el repo; ver `modelos/README.md`) |
+| `mysql/init/02_fugas.sql` | Tabla `fugas` (distancia, origen, confianza, TDS, foto) |
 | `mysql/init/01_esquema.sql` | Tablas `telemetria`, `estado_pi`, `eventos` y vistas `resumen_corridas`, `tds_por_metro` |
 | `grafana/provisioning/` | Las dos fuentes de datos y dos dashboards iguales: uno con Influx y otro con MySQL |
 | `instalar.sh` | Instala todo (Docker + servicio del receptor) |
@@ -45,6 +49,22 @@ Queda corriendo solo al prender la Pi. Log del receptor: `journalctl -u ductobot
 | Adminer (MySQL) | `http://<pi>:8081` |
 
 Si cambia la web: `docker compose up -d --build web`.
+
+## Video y fugas
+
+La GoPro Hero 4 se conecta a la Pi por un **segundo adaptador Wi-Fi** (USB); `wlan0` se queda con internet. `video/video.py` (servicio `ductobot-video`) le pide la vista previa (432×240), la decodifica con ffmpeg, la pasa por el detector del Coral si hay modelo y la sirve como MJPEG en `:8090` (la web la muestra a través de su Caddy en `/video/`).
+
+Cada **fuga** queda en InfluxDB (`fugas`) y MySQL (tabla `fugas`) con la **distancia del robot** en ese momento, la hora y una foto (`video/fotos/`). Se registra por:
+
+| Origen | Cuándo |
+|---|---|
+| `camara` | el detector ve una fuga (necesita modelo, ver `modelos/README.md`) |
+| `tds` | el TDS pasa de 900 ppm (la siguiente, hasta que baje de 850 y vuelva a subir) |
+| `manual` | botón **Marcar fuga** de la tablet o de la web |
+
+La tablet muestra cuántas fugas van y a qué distancia está la última.
+
+GoPro: red y clave en `.env` (`GOPRO_SSID`, `GOPRO_PASSWORD`). Con una Hero 4 recién reseteada, ver las instrucciones en `video/conectar_gopro.sh`. En la cámara: **Wireless → GoPro App**.
 
 ## Flashear la S3 desde la Pi
 

@@ -1,10 +1,11 @@
 // Tipos de panel del tablero de Ductobot. Cada uno lee la sesión en el instante mostrado (ctx.now)
-// con las funciones puras de readings.ts.
+// con las funciones puras de readings.ts. Video, Tubería y Fugas viven en leakPanels.tsx.
 import { useMemo, useState, type ReactNode } from "react";
 import { Chart, type SeriesSpec } from "./Chart";
 import type { HMark } from "./chartMarks";
 import type { PanelSpec } from "./dashboard";
 import { fieldInfo, fmt, fmtAge, fmtClock, fmtField } from "./fields";
+import { LeaksPanel, PipePanel, VideoPanel } from "./leakPanels";
 import { ProfileChart } from "./ProfileChart";
 import {
   activeAlerts,
@@ -61,6 +62,12 @@ export function PanelBody({
       return <AlertsPanel ctx={ctx} />;
     case "events":
       return <EventsPanel ctx={ctx} />;
+    case "video":
+      return <VideoPanel ctx={ctx} />;
+    case "pipe":
+      return <PipePanel ctx={ctx} />;
+    case "leaks":
+      return <LeaksPanel ctx={ctx} />;
   }
 }
 
@@ -239,7 +246,12 @@ function TdsPanel({ ctx }: { ctx: PanelCtx }) {
 // ─── perfil de TDS ───────────────────────────────────────────────────────────
 
 function ProfilePanel({ ctx }: { ctx: PanelCtx }) {
+  const c = useThemeColors();
   const tb = ctx.session.tables.telemetria;
+  const leakMarks = useMemo(
+    () => ctx.leaks.map((l) => ({ x: l.distancia, color: c.leak[l.origen], selected: l.t === ctx.leak })),
+    [ctx.leaks, ctx.leak, c],
+  );
   const profile = useMemo(() => {
     const dist = tb.num.get("distancia_m");
     const tds = tb.num.get("tds_ppm");
@@ -271,12 +283,18 @@ function ProfilePanel({ ctx }: { ctx: PanelCtx }) {
           <li>
             <span className="chip-line dashed" style={{ borderColor: "var(--ink-2)" }} /> Máximo
           </li>
+          {ctx.leaks.length > 0 && (
+            <li>
+              <span className="chip-line dashed" style={{ borderColor: "var(--leak-camara)" }} /> {ctx.leaks.length}{" "}
+              {ctx.leaks.length === 1 ? "fuga" : "fugas"}
+            </li>
+          )}
         </ul>
         <p className="small">
           Pico <span className={`lv-${tdsLevel(peak) ?? "none"}`}>{fmt(peak, 0)} ppm</span> a {fmt(profile.x[iMax], 1)} m
         </p>
       </div>
-      <ProfileChart profile={profile} position={pos} onPick={onPick} />
+      <ProfileChart profile={profile} position={pos} onPick={onPick} leaks={leakMarks} />
     </div>
   );
 }

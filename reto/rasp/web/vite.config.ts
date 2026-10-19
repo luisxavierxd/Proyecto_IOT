@@ -4,13 +4,16 @@ import { defineConfig, loadEnv, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
 
 // En desarrollo, Vite hace lo mismo que Caddy en producción (igual que en TelemetryStack): reenvía
-// solo POST /api/v2/query a InfluxDB con el token del lado del servidor y sirve /config.json.
+// solo POST /api/v2/query a InfluxDB con el token del lado del servidor, /video/* al servicio de video
+// de la Pi (GET, y POST solo en /video/captura) y sirve /config.json.
 // Lee el .env del stack indicado por ENV_DIR (por defecto "..", o sea reto/rasp/.env).
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, resolve(import.meta.dirname, process.env.ENV_DIR || ".."), "");
   const token = env.INFLUX_READ_TOKEN || env.INFLUX_TOKEN || "";
   // InfluxDB de la Pi: en la Pi es localhost:8087; desde la laptop, INFLUX_URL=http://<pi>:8087
   const influx = env.INFLUX_URL || "http://localhost:8087";
+  // servicio de video (GoPro): en la Pi es localhost:8090; desde la laptop, VIDEO_URL=http://<pi>:8090
+  const video = env.VIDEO_URL || "http://localhost:8090";
 
   const config: Plugin = {
     name: "ductobot-config",
@@ -41,6 +44,19 @@ export default defineConfig(({ mode }) => {
             proxy.on("proxyReq", (req) => {
               if (req.method !== "POST") req.destroy();
               req.setHeader("Authorization", `Token ${token}`);
+            });
+          },
+        },
+        "/video": {
+          target: video,
+          changeOrigin: true,
+          rewrite: (path) => path.replace(/^\/video/, ""),
+          configure(proxy) {
+            proxy.on("proxyReq", (proxyReq, req) => {
+              const m = req.method ?? "GET";
+              const ok = m === "GET" || m === "HEAD" || (m === "POST" && proxyReq.path.split("?")[0] === "/captura");
+              if (!ok) return void proxyReq.destroy();
+              proxyReq.removeHeader("cookie");
             });
           },
         },

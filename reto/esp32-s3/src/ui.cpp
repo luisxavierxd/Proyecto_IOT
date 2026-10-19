@@ -32,7 +32,7 @@ static lv_obj_t *banner, *banner_txt;
 static lv_obj_t *aguja, *txt_rumbo, *txt_distancia, *txt_velocidad, *txt_tds, *txt_enlace, *caja_alarma;
 static lv_point_precise_t puntos_aguja[2];
 static lv_obj_t *chip[4], *txt_fps, *txt_detecciones, *barra_temp, *txt_temp;
-static lv_obj_t *grafica, *txt_escala_x;
+static lv_obj_t *grafica, *txt_escala_x, *txt_fugas;
 static lv_chart_series_t *serie_tds;
 static lv_obj_t *ventana_video, *cuadro_deteccion, *txt_deteccion, *txt_video_info, *txt_video_det;
 
@@ -313,6 +313,8 @@ static void crear_pantalla_estado()
     lv_obj_t *c = tarjeta(scr_estado, 10, yc, 780, PANTALLA_ALTO - yc - 10, "TDS A LO LARGO DE LA TUBERIA");
     txt_escala_x = texto(c, &lv_font_montserrat_14, C_ETIQUETA, "");
     lv_obj_align(txt_escala_x, LV_ALIGN_TOP_RIGHT, 0, 0);
+    txt_fugas = texto(c, &lv_font_montserrat_14, C_ETIQUETA, "");
+    lv_obj_align(txt_fugas, LV_ALIGN_TOP_RIGHT, -100, 0);   // a la izquierda de la escala
     grafica = lv_chart_create(c);
     lv_obj_set_pos(grafica, 0, 22);
     lv_obj_set_size(grafica, 754, 82);
@@ -346,7 +348,7 @@ static void boton_cb(lv_event_t *e)
     bool activo = false;
     switch (id) {
     case BOTON_ESTADO: ir_a(scr_estado); break;
-    case BOTON_CAPTURA: mostrar_aviso(LV_SYMBOL_IMAGE "  Captura solicitada"); break;
+    case BOTON_CAPTURA: mostrar_aviso(LV_SYMBOL_WARNING "  Fuga marcada en este punto"); break;
     case BOTON_DETECCION:
         activo = lv_obj_has_state(b, LV_STATE_CHECKED);
         lv_label_set_text(lv_obj_get_child(b, 0), activo ? LV_SYMBOL_EYE_OPEN "  Deteccion ON" : LV_SYMBOL_EYE_CLOSE "  Deteccion OFF");
@@ -406,7 +408,7 @@ static void crear_pantalla_video()
     lv_obj_t *lado = caja(scr_video, 505, vy, 285, PANTALLA_ALTO - vy - 10);
     lv_obj_set_style_bg_opa(lado, LV_OPA_TRANSP, 0);
     boton(lado, 0, LV_SYMBOL_HOME "  Estado", C_APAGADO, BOTON_ESTADO);
-    boton(lado, 74, LV_SYMBOL_IMAGE "  Captura", lv_color_hex(0x1F6FEB), BOTON_CAPTURA);
+    boton(lado, 74, LV_SYMBOL_WARNING "  Marcar fuga", lv_color_hex(0xD9480F), BOTON_CAPTURA);
     lv_obj_t *det = boton(lado, 148, LV_SYMBOL_EYE_OPEN "  Deteccion ON", C_APAGADO, BOTON_DETECCION);
     lv_obj_add_flag(det, LV_OBJ_FLAG_CHECKABLE);
     lv_obj_add_state(det, LV_STATE_CHECKED);
@@ -466,6 +468,14 @@ void ui_actualizar()
         snprintf(s, sizeof s, "Boya: %d dBm   perdidas %.1f %%   hace %.1f s", (int)e.rssi, e.perdidas, e.ultimo_rx_s);
         lv_label_set_text(txt_enlace, s);
         lv_obj_set_style_text_color(txt_enlace, !e.boya_ok ? C_ROJO : e.perdidas > 5 || e.rssi < -85 ? C_AMBAR : C_ETIQUETA, 0);
+        if (!e.pi_ok) lv_label_set_text(txt_fugas, "");
+        else if (e.fugas == 0) lv_label_set_text(txt_fugas, "Sin fugas");
+        else if (e.ultima_fuga_m < 0) lv_label_set_text_fmt(txt_fugas, LV_SYMBOL_WARNING " %d FUGAS", e.fugas);
+        else {
+            snprintf(s, sizeof s, LV_SYMBOL_WARNING " %d FUGA%s  ultima a %.1f m", e.fugas, e.fugas > 1 ? "S" : "", e.ultima_fuga_m);
+            lv_label_set_text(txt_fugas, s);
+        }
+        lv_obj_set_style_text_color(txt_fugas, e.fugas ? C_ROJO : C_ETIQUETA, 0);
         if (e.alarma) lv_obj_remove_flag(caja_alarma, LV_OBJ_FLAG_HIDDEN);
         else lv_obj_add_flag(caja_alarma, LV_OBJ_FLAG_HIDDEN);
 

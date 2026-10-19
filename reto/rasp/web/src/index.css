@@ -59,6 +59,12 @@
   --series-4: #f0c33c;
   --series-5: #b39ddb;
   --series-6: #5db377;
+  /* fugas por origen (distintos de verde/ámbar/rojo del TDS) */
+  --leak-camara: #c9a7ff;
+  --leak-tds: #f07a45;
+  --leak-manual: #e8eef3;
+  /* video: siempre oscuro, en los dos temas */
+  --video-bg: #05090e;
 }
 
 /* Día (claro) */
@@ -91,6 +97,10 @@
   --series-4: #a97f00;
   --series-5: #6b4e8c;
   --series-6: #2f6b3e;
+  --leak-camara: #6b4e8c;
+  --leak-tds: #c24812;
+  --leak-manual: #18222d;
+  --video-bg: #05090e;
 }
 
 :root {

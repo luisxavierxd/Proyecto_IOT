@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "react";
 import uPlot from "uplot";
 import "uplot/dist/uPlot.min.css";
-import { drawHMarks, drawVLine } from "./chartMarks";
+import { drawHMarks, drawVLine, drawVMarks, type VMark } from "./chartMarks";
 import { TDS_CRIT, TDS_WARN, type Profile } from "./readings";
 import { useThemeColors } from "./theme";
 
@@ -9,6 +9,7 @@ interface Props {
   profile: Profile;
   position: number; // distancia actual del robot (m)
   onPick: (distM: number) => void;
+  leaks?: VMark[]; // una línea vertical por fuga, en su distancia
 }
 
 const FONT = "13px 'Barlow Semi Condensed'";
@@ -16,20 +17,22 @@ const FONT = "13px 'Barlow Semi Condensed'";
 /**
  * Perfil de TDS a lo largo de la tubería: X = distancia recorrida (m), Y = TDS (ppm), con los
  * umbrales de 600 y 900 ppm y la posición actual del robot. Clic = saltar al instante en que el
- * robot pasó por esa distancia.
+ * robot pasó por esa distancia. Las fugas se marcan con líneas verticales.
  */
-export function ProfileChart({ profile, position, onPick }: Props) {
+export function ProfileChart({ profile, position, onPick, leaks }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const plot = useRef<uPlot | null>(null);
   const pick = useRef(onPick);
   const posRef = useRef(position);
+  const leaksRef = useRef(leaks);
   const c = useThemeColors();
 
   useEffect(() => {
     pick.current = onPick;
     posRef.current = position;
+    leaksRef.current = leaks;
     plot.current?.redraw(false);
-  }, [onPick, position]);
+  }, [onPick, position, leaks]);
 
   useEffect(() => {
     const el = host.current!;
@@ -67,6 +70,7 @@ export function ProfileChart({ profile, position, onPick }: Props) {
         draw: [
           (u) => {
             drawHMarks(u, marks);
+            if (leaksRef.current?.length) drawVMarks(u, leaksRef.current);
             if (Number.isFinite(posRef.current)) drawVLine(u, posRef.current, c.accent);
           },
         ],

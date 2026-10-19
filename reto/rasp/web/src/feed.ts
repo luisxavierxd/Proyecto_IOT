@@ -16,7 +16,7 @@ export const MAX_POINTS = 20000;
 /** Una corrida cuyo último dato es más viejo que esto se abre en revisión, no en vivo. */
 export const LIVE_RECENT_MS = 2 * 60 * 1000;
 /** Frecuencia nominal de cada measurement (para decidir si hace falta agregar). */
-const HZ: Record<MeasKey, number> = { telemetria: 2, estado_pi: 1, eventos: 0 };
+const HZ: Record<MeasKey, number> = { telemetria: 2, estado_pi: 1, eventos: 0, fugas: 0 };
 
 export type FeedState = "loading" | "live" | "stale" | "offline" | "review";
 
@@ -38,7 +38,7 @@ export interface FeedStatus {
   seen: Record<MeasKey, number>;
 }
 
-const noneSeen = (): Record<MeasKey, number> => ({ telemetria: NaN, estado_pi: NaN, eventos: NaN });
+const noneSeen = (): Record<MeasKey, number> => ({ telemetria: NaN, estado_pi: NaN, eventos: NaN, fugas: NaN });
 
 export type Fetcher = (spec: FetchSpec) => Promise<Row[]>;
 
@@ -63,6 +63,7 @@ export class Feed {
     telemetria: new TableBuffer(),
     estado_pi: new TableBuffer(),
     eventos: new TableBuffer(),
+    fugas: new TableBuffer(),
   };
   private gen = 0;
   private timer: unknown = null;

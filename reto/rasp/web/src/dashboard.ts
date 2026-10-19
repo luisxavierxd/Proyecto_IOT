@@ -16,7 +16,10 @@ export type PanelKind =
   | "pi"
   | "link"
   | "alerts"
-  | "events";
+  | "events"
+  | "video"
+  | "pipe"
+  | "leaks";
 
 export const PANEL_KINDS: {
   kind: PanelKind;
@@ -24,6 +27,9 @@ export const PANEL_KINDS: {
   w: number;
   h: number;
 }[] = [
+  { kind: "video", label: "Video en vivo", w: 7, h: 12 },
+  { kind: "pipe", label: "Tubería", w: 12, h: 7 },
+  { kind: "leaks", label: "Fugas", w: 5, h: 12 },
   { kind: "compass", label: "Brújula", w: 3, h: 9 },
   { kind: "stat", label: "Número", w: 3, h: 4 },
   { kind: "tds", label: "TDS", w: 3, h: 5 },
@@ -63,7 +69,8 @@ export interface DashboardFile {
   dashboards: Dashboard[];
 }
 
-export const STORAGE_KEY = "ductobot-dashboards-v1";
+/** v2: Inspección empieza con video, fugas y tubería (cambiar la clave hace que todos vean el nuevo predeterminado). */
+export const STORAGE_KEY = "ductobot-dashboards-v2";
 
 export function defaultDashboards(): Dashboard[] {
   return [inspeccion, diagnostico].map((d) => normalize(d)).filter((d): d is Dashboard => !!d);
@@ -140,6 +147,7 @@ export function toFile(dashboards: Dashboard[]): DashboardFile {
 
 export function loadStored(): Dashboard[] {
   try {
+    localStorage.removeItem("ductobot-dashboards-v1"); // tableros de la versión anterior
     const raw = localStorage.getItem(STORAGE_KEY);
     if (raw) return parseFile(JSON.parse(raw)) ?? defaultDashboards();
   } catch {

@@ -27,6 +27,8 @@ struct EstadoSistema {
     float fps_video = 0;
     float temp_cpu = 0;          // °C
     int detecciones = 0;
+    int fugas = 0;               // fugas registradas en esta corrida (las cuenta la Pi)
+    float ultima_fuga_m = -1;    // distancia de la última; -1 = ninguna
     uint32_t decode_ms = 0;      // tiempo de decodificar un cuadro de video en la S3
 };
 

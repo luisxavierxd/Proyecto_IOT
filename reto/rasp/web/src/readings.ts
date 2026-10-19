@@ -1,6 +1,7 @@
 // Cálculos que muestran los paneles (lecturas en un instante, umbrales, brújula, perfil de TDS,
 // enlace, alertas, eventos). Puros: no dependen de React y se prueban en readings.test.ts.
 import { fieldInfo, fmt, fmtAge } from "./fields";
+import { leaksFrom, newestLeak, ORIGIN_LABEL, type Leak } from "./leaks";
 import { hasField, indexAt, lastFinite, lastTimeAt, type MeasKey, type Session } from "./session";
 
 export interface PanelCtx {
@@ -13,6 +14,11 @@ export interface PanelCtx {
   /** Reloj del navegador cuando llegó el último dato nuevo de cada measurement (NaN = nunca). */
   seen: Record<MeasKey, number>;
   fields: { meas: MeasKey; fields: string[] }[];
+  /** Fugas de la corrida con t <= now, de la más reciente a la más vieja. */
+  leaks: Leak[];
+  /** Fuga seleccionada (su instante en ms; NaN = ninguna). Se comparte entre Tubería, Fugas y Perfil. */
+  leak: number;
+  pickLeak: (t: number) => void;
 }
 
 // ─── umbrales (los mismos que el dashboard de Grafana) ───
@@ -183,6 +189,15 @@ export function activeAlerts(ctx: PanelCtx): Alert[] {
     if (Number.isFinite(piAge) && piAge > STALE_S)
       out.push({ id: "pi-stale", level: "warn", text: "Raspberry Pi sin reportar", value: fmtAge(piAge) });
   }
+  const nuevo = newestLeak(leaksFrom(ctx.session.tables.fugas, ctx.now), ctx.now);
+  // la fuga va primero: es lo que más importa del recorrido
+  if (nuevo)
+    out.unshift({
+      id: "fuga",
+      level: "crit",
+      text: `Fuga nueva a ${fmt(nuevo.distancia, 1)} m (${ORIGIN_LABEL[nuevo.origen].toLowerCase()})`,
+      value: fmtAge((ctx.now - nuevo.t) / 1000),
+    });
   const lvTemp = tempLevel(temp.value);
   if (lvTemp === "crit" || lvTemp === "warn")
     out.push({ id: "temp", level: lvTemp, text: "Temperatura del CPU de la Pi", value: `${fmt(temp.value, 1)} °C` });

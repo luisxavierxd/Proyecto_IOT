@@ -1,5 +1,5 @@
 #!/bin/bash
-# Instala Ductobot en la Pi: levanta el stack de Docker y deja el receptor como servicio de systemd.
+# Instala Ductobot en la Pi: levanta el stack de Docker y deja el receptor y el video como servicios de systemd.
 # Correr desde la carpeta rasp/ (se puede repetir sin problema):   ./instalar.sh
 set -e
 AQUI="$(cd "$(dirname "$0")" && pwd)"
@@ -21,6 +21,12 @@ echo ">> Entorno de Python del receptor"
 [ -d receptor/venv ] || python3 -m venv receptor/venv
 receptor/venv/bin/pip install -q -r receptor/requirements.txt
 
+echo ">> Video: ffmpeg y entorno de Python"
+command -v ffmpeg >/dev/null || sudo apt-get install -y -q ffmpeg
+[ -d video/venv ] || python3 -m venv video/venv
+video/venv/bin/pip install -q -r video/requirements.txt || echo ">> aviso: falló alguna librería opcional del detector"
+bash video/conectar_gopro.sh || echo ">> aviso: no se configuró la Wi-Fi de la GoPro (ver video/conectar_gopro.sh)"
+
 echo ">> Stack de Docker (InfluxDB, MySQL, Grafana, Adminer, Web)"
 docker compose up -d --build
 
@@ -38,4 +44,5 @@ echo "  Web      http://$IP:8088  (dashboard de Ductobot)"
 echo "  Grafana  http://$IP:3001  (admin / GF_PASSWORD)"
 echo "  InfluxDB http://$IP:8087  (admin / INFLUX_PASSWORD)"
 echo "  Adminer  http://$IP:8081  (servidor mysql, usuario MYSQL_USER)"
-echo "  Log del receptor:  journalctl -u ductobot-receptor -f"
+echo "  Video    http://$IP:8090/stream.mjpg  (directo; en la web va en el panel Video)"
+echo "  Logs:  journalctl -u ductobot-receptor -f   /   journalctl -u ductobot-video -f"

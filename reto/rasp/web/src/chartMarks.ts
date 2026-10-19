@@ -50,3 +50,38 @@ export function drawVLine(u: uPlot, x: number, color: string) {
   g.stroke();
   g.restore();
 }
+
+export interface VMark {
+  x: number; // valor en la escala x
+  color: string;
+  selected?: boolean;
+}
+
+/** Marcas verticales de fugas: línea punteada de arriba a abajo con un triángulo arriba (más gruesa si está seleccionada). */
+export function drawVMarks(u: uPlot, marks: VMark[]) {
+  const { left, top, width, height } = u.bbox;
+  const g = u.ctx;
+  const dpr = devicePixelRatio;
+  for (const m of marks) {
+    const px = u.valToPos(m.x, "x", true);
+    if (!Number.isFinite(px) || px < left || px > left + width) continue;
+    const s = (m.selected ? 7 : 5) * dpr;
+    g.save();
+    g.strokeStyle = m.color;
+    g.fillStyle = m.color;
+    g.lineWidth = (m.selected ? 2.5 : 1.5) * dpr;
+    g.setLineDash(m.selected ? [] : [3 * dpr, 3 * dpr]);
+    g.beginPath();
+    g.moveTo(px, top);
+    g.lineTo(px, top + height);
+    g.stroke();
+    g.setLineDash([]);
+    g.beginPath();
+    g.moveTo(px - s, top);
+    g.lineTo(px + s, top);
+    g.lineTo(px, top + s * 1.4);
+    g.closePath();
+    g.fill();
+    g.restore();
+  }
+}

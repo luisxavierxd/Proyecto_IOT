@@ -24,6 +24,7 @@ import os
 import random
 import sys
 import time
+import urllib.request
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -35,6 +36,13 @@ log = logging.getLogger("receptor")
 
 PERIODO_ESTADO_PI_S = 1.0
 VID_CH343 = 0x1A86
+VIDEO_URL = "http://127.0.0.1:8090"
+# Fugas por TDS: se registra una al pasar de 900 ppm; la siguiente, hasta que baje de 850 y vuelva a subir
+TDS_FUGA = 900
+TDS_SALIDA = 850
+# La cámara ve la misma fuga varias veces: dentro de este tramo se cuenta como la misma
+MISMA_FUGA_M = 0.3
+SQL_FUGAS = Path(__file__).resolve().parent.parent / "mysql" / "init" / "02_fugas.sql"
 
 
 # ─── Configuración (.env, igual que TelemetryStack) ───
@@ -124,6 +132,16 @@ class FuenteSimulada:
         pass
 
 
+def pedir_foto(origen: str) -> str:
+    """Le pide al servicio de video que guarde el cuadro actual; "" si no hay video."""
+    try:
+        req = urllib.request.Request(f"{VIDEO_URL}/captura?origen={origen}", method="POST")
+        with urllib.request.urlopen(req, timeout=1) as r:
+            return json.loads(r.read()).get("foto", "")
+    except (OSError, ValueError):
+        return ""
+
+
 # ─── Receptor ───
 class Receptor:
     def __init__(self, corrida: str, influx: EscritorInflux | None, mysql: EscritorMySQL | None) -> None:
@@ -133,6 +151,14 @@ class Receptor:
         self.tags = {"corrida": corrida, "equipo": "ductobot"}
         self.mensajes = 0
         self.errores = 0
+        # Fugas
+        self.distancia: float | None = None
+        self.tds: float | None = None
+        self.en_zona_tds = False
+        self.fugas = 0
+        self.ultima_fuga_m: float | None = None
+        self.ultima_por_origen: dict[str, float] = {}
+        self.evento_video: int | None = None  # id del último evento de la cámara ya registrado
 
     def linea(self, texto: str) -> None:
         if not texto.startswith("{"):
@@ -173,10 +199,55 @@ class Receptor:
         if self.mysql:
             self.mysql.escribir("telemetria", {"ts": ts.replace(tzinfo=None), "corrida": self.corrida, **fila})
 
+        if fila["distancia_m"] is not None:
+            self.distancia = fila["distancia_m"]
+        self.tds = fila["tds_ppm"]
+        if fila["boya_ok"] and self.tds is not None:
+            if not self.en_zona_tds and self.tds > TDS_FUGA:
+                self.en_zona_tds = True
+                self.registrar_fuga("tds", 1.0)
+            elif self.en_zona_tds and self.tds < TDS_SALIDA:
+                self.en_zona_tds = False
+
+    # ─── Fugas ───
+    def revisar_video(self, video: dict) -> None:
+        """Si el servicio de video anunció un evento nuevo (detección de fuga), se registra."""
+        ev = video.get("evento")
+        if not ev:
+            return
+        if self.evento_video is None and self.mensajes == 0:
+            self.evento_video = ev["id"]  # evento de antes de arrancar el receptor: no es de esta corrida
+            return
+        if ev["id"] != self.evento_video:
+            self.evento_video = ev["id"]
+            self.registrar_fuga("camara", float(ev.get("score", 0)), ev.get("foto", ""))
+
+    def registrar_fuga(self, origen: str, confianza: float, foto: str | None = None) -> None:
+        d = self.distancia
+        anterior = self.ultima_por_origen.get(origen)
+        if origen == "camara" and d is not None and anterior is not None and abs(d - anterior) < MISMA_FUGA_M:
+            return
+        if foto is None:
+            foto = pedir_foto(origen)
+        ts = datetime.now(timezone.utc)
+        self.fugas += 1
+        self.ultima_fuga_m = d
+        if d is not None:
+            self.ultima_por_origen[origen] = d
+        log.warning("FUGA #%d (%s) a %s m, TDS %s, foto %s", self.fugas, origen,
+                    "?" if d is None else f"{d:.2f}", self.tds, foto or "-")
+        campos = {"distancia_m": d, "confianza": confianza, "tds_ppm": self.tds, "foto": foto or ""}
+        if self.influx:
+            self.influx.escribir("fugas", campos, {**self.tags, "origen": origen}, ts)
+        if self.mysql:
+            self.mysql.escribir("fugas", {"ts": ts.replace(tzinfo=None), "corrida": self.corrida, "origen": origen, **campos})
+
     def evento(self, m: dict, ts: datetime) -> None:
         boton = str(m.get("boton", ""))[:16]
         activo = int(bool(m.get("activo")))
         log.info("boton: %s (activo=%d)", boton, activo)
+        if boton == "captura":  # botón "Marcar fuga" de la tablet
+            self.registrar_fuga("manual", 1.0)
         if self.influx:
             self.influx.escribir("eventos", {"activo": activo}, {**self.tags, "boton": boton}, ts)
         if self.mysql:
@@ -213,7 +284,8 @@ def main() -> None:
         mysql = None
         if os.environ.get("USAR_MYSQL", "1") == "1" and not args.sin_mysql:
             mysql = EscritorMySQL(os.environ.get("MYSQL_HOST", "localhost"), int(os.environ.get("MYSQL_PORT", "3306")),
-                                  os.environ["MYSQL_USER"], os.environ["MYSQL_PASSWORD"], "ductobot")
+                                  os.environ["MYSQL_USER"], os.environ["MYSQL_PASSWORD"], "ductobot",
+                                  al_conectar=[SQL_FUGAS.read_text(encoding="utf-8")])  # crea la tabla fugas si falta
     except ImportError as exc:
         sys.exit(f"Falta una librería ({exc.name}). Instalar: pip install -r requirements.txt")
     except KeyError as exc:
@@ -255,8 +327,11 @@ def main() -> None:
             if ahora - ultimo_estado >= PERIODO_ESTADO_PI_S:
                 ultimo_estado = ahora
                 e = estado.leer()
+                receptor.revisar_video(estado.video)
                 if puerto.is_open:
-                    msg = {"t": "pi", **{k: int(v) if isinstance(v, bool) else v for k, v in e.items()}}
+                    msg = {"t": "pi", **{k: int(v) if isinstance(v, bool) else v for k, v in e.items()},
+                           "fugas": receptor.fugas,
+                           "fuga_m": -1 if receptor.ultima_fuga_m is None else round(receptor.ultima_fuga_m, 1)}
                     puerto.write((json.dumps(msg, separators=(",", ":")) + "\n").encode())
                 receptor.estado_pi(e)
                 receptor.reintentar_bases()

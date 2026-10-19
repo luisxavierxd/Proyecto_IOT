@@ -101,6 +101,7 @@ export function themeColors() {
     warn: v("--warn"),
     crit: v("--crit"),
     series: [1, 2, 3, 4, 5, 6].map((i) => v(`--series-${i}`)),
+    leak: { camara: v("--leak-camara"), tds: v("--leak-tds"), manual: v("--leak-manual") },
   };
 }
 export type ThemeColors = ReturnType<typeof themeColors>;

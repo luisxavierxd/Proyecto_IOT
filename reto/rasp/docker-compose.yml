@@ -85,6 +85,7 @@ services:
   web:
     # Dashboard web propio (React + Caddy). Se construye en la Pi desde ./web (imágenes con arm64).
     # Caddy reenvía solo las consultas a InfluxDB e inyecta el token: el navegador no lo ve.
+    # También publica el video de la GoPro (servicio del host, :8090) en /video/.
     build: ./web
     image: ductobot-web:local
     container_name: ductobot-web
@@ -99,6 +100,10 @@ services:
       - INFLUX_BUCKET=ductobot
       # vacío = el botón "Abrir en Grafana" usa http://<misma máquina>:3001
       - GRAFANA_URL=${GRAFANA_URL:-}
+      # servicio de video (GoPro) que corre en el host de la Pi; Caddy lo publica en /video/
+      - VIDEO_URL=http://host.docker.internal:8090
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     depends_on:
       - influxdb
 
