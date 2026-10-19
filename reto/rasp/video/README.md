@@ -102,7 +102,7 @@ HERO4 Black con firmware **HD4.02.05**.
    ```
 
    La clave real va en `../.env` como `GOPRO_PASSWORD`, nunca en el repo.
-3. En la cámara: **Wireless → GoPro App** (no "Pair" ni "RC").
+3. **Emparejarla una vez con la app GoPro del celular** (Wireless → GoPro App → Pair, con el PIN de 4 dígitos). En este firmware el emparejamiento va por **Bluetooth**, no hay comando HTTP para hacerlo desde la Pi (se probaron `gpPair`, `wireless/pair/complete`, `wireless/pin`: todos dan "unknown request" o 404). Sin emparejar, al prenderla otra vez **pide Pair** y apaga el Wi-Fi a los 3 min. Ya emparejada, el Wi-Fi se prende normal (Wireless → GoPro App) y la Pi se conecta sola. Cerrar la app del celular mientras la Pi usa la cámara: transmite a un solo cliente.
 4. En la Pi: `bash conectar_gopro.sh` (lo corre `instalar.sh`). Crea la conexión `gopro` en el adaptador USB con `never-default`: la Pi queda en `10.5.5.100` y el internet sigue por `wlan0`.
 
 **Ver que funcionó:** `ping 10.5.5.9` contesta; el log dice `video recibido`; `curl http://localhost:8090/estado` da `"conectada": true`.
