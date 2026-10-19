@@ -1,0 +1,131 @@
+# video/ — video de la GoPro y detector de fugas
+
+**Propósito:** recibir la vista previa en vivo de la GoPro HERO4, pasarla por el detector de fugas (Coral) y servirla como video para el navegador. Guarda una foto de cada fuga y avisa al receptor para que la registre con la distancia del robot.
+
+**Estado:** el video funciona en la web. El detector está listo pero **no hay modelo** todavía (ver [`../modelos/README.md`](../modelos/README.md)): sin él, el video sigue igual y las fugas se registran por TDS o a mano.
+
+| | |
+|---|---|
+| Entradas | vista previa de la GoPro (MPEG-TS H.264 432×240 por UDP 8554); `POST /captura` del receptor y del botón Marcar fuga de la web; modelo `../modelos/fugas_edgetpu.tflite` (opcional) |
+| Salidas | HTTP en `:8090`: video MJPEG, último cuadro, estado JSON, fotos; fotos en `fotos/` |
+| Depende de | conexión Wi-Fi `gopro` (`conectar_gopro.sh`); ffmpeg; Pillow y numpy; `ai-edge-litert` y `libedgetpu` para el Coral |
+
+Corre como el servicio de systemd `ductobot-video` (`video/venv/bin/python video.py`). Log: `journalctl -u ductobot-video -f`.
+
+## En palabras simples
+
+La GoPro hace su propia red Wi-Fi. La Pi se conecta a ella con un **adaptador Wi-Fi USB** (la Wi-Fi integrada se queda con el internet), le pide a la cámara su "vista previa" (el mismo video chiquito que ve la app del celular) y la cámara empieza a mandarlo por la red. Hay que recordarle cada 2.5 s que alguien sigue viendo (un *keepalive*), o deja de mandar.
+
+`ffmpeg` convierte ese video en imágenes sueltas (15 por segundo). Cada imagen pasa por el detector (si hay modelo), se le dibujan los recuadros de las fugas y se convierte a JPEG. El navegador recibe una cadena de JPEG seguidos (MJPEG), que se ve como video.
+
+## Cómo funciona
+
+```mermaid
+sequenceDiagram
+    participant VID as video.py
+    participant GP as GoPro 10.5.5.9
+    participant FF as ffmpeg
+    participant DET as Detector en el Coral
+    participant NAV as Navegador
+    VID->>GP: HTTP command/mode?p=0, modo video
+    VID->>GP: HTTP execute?p1=gpStream&c1=restart
+    loop cada 2.5 s
+        VID->>GP: UDP 8554: _GPHD_:0:0:2:0.000000
+    end
+    GP->>FF: MPEG-TS H.264 432x240 por UDP 8554
+    FF->>VID: cuadros RGB 432x240 a 15 fps
+    VID->>DET: cuadro
+    DET-->>VID: cajas con confianza de 0.5 o más
+    VID->>VID: dibuja recuadros y comprime a JPEG
+    NAV->>VID: GET /stream.mjpg, por Caddy en /video/
+    VID-->>NAV: JPEG tras JPEG, multipart
+    Note over VID: sin cuadros 5 s, o 15 s al pedirla,<br/>mata ffmpeg y vuelve a pedir la transmisión
+```
+
+```mermaid
+flowchart LR
+    gp["GoPro HERO4<br/>Wi-Fi ductobot-gopro"] -- "UDP 8554<br/>MPEG-TS" --> ff["ffmpeg<br/>escala y 15 fps"]
+    ff -- "RGB crudo" --> lazo["Video._leer"]
+    lazo --> det["Detector<br/>Coral, CPU o sin modelo"]
+    det --> lazo
+    lazo --> jpg["último JPEG"]
+    jpg --> mjpg["/stream.mjpg"]
+    jpg --> snap["/snapshot.jpg"]
+    lazo -- "fuga detectada" --> foto["fotos/*.jpg<br/>+ evento en /estado"]
+    vig["vigilar<br/>cada 1 s"] -. "mata ffmpeg si se atora" .-> ff
+    ka["keepalive<br/>cada 2.5 s"] -. "UDP" .-> gp
+```
+
+## Endpoints (puerto 8090)
+
+La web los usa a través de su Caddy en `/video/...` (solo GET, y POST a `/video/captura`).
+
+| Método y ruta | Qué hace |
+|---|---|
+| `GET /stream.mjpg` | Video en vivo (multipart MJPEG) |
+| `GET /snapshot.jpg` | Último cuadro (503 si no hay video) |
+| `GET /estado` | JSON: `conectada`, `fps`, `ancho`, `alto`, `detector` (`coral` \| `cpu` \| `sin modelo`), `detecciones`, `fotos`, `evento` |
+| `GET /fotos/<archivo>.jpg` | Una foto guardada |
+| `POST /captura?origen=manual\|tds\|camara` | Guarda el cuadro actual como foto y regresa `{"foto": "<archivo>.jpg"}`. **Sin** `interno=1` (botón de la web) además publica un evento de fuga manual |
+
+## Eventos de fuga
+
+El servicio de video **no escribe en las bases**: solo guarda la foto y publica el último evento en `/estado`. El receptor lo lee cada segundo y registra la fuga con la distancia del robot.
+
+| Quién | Cómo llega al receptor |
+|---|---|
+| Detector | evento `origen=camara` con la detección de mayor confianza (máximo uno cada 3 s) |
+| Botón Marcar fuga de la web | `POST /captura` sin `interno` → evento `origen=manual` |
+| Receptor (TDS o botón de la tablet) | él mismo pide `POST /captura?origen=...&interno=1` solo para la foto |
+
+Fotos: `fotos/AAAAMMDD-HHMMSS-mmm-<origen>.jpg` (ignoradas por git).
+
+## Coral y modelo
+
+| Situación | `detector` en `/estado` |
+|---|---|
+| No existe `../modelos/fugas_edgetpu.tflite` | `sin modelo` (hoy) |
+| Modelo compilado para Edge TPU y Coral conectado (`1a6e:089a`, o `18d1:9302` ya cargado) | `coral` |
+| Modelo sin compilar, o sin Coral / sin `libedgetpu` | `cpu` (más lento) |
+
+Variables opcionales del servicio: `GOPRO_IP` (10.5.5.9), `VIDEO_PUERTO` (8090), `MODELO`, `ETIQUETAS`, `UMBRAL` (0.5).
+
+## Preparar la GoPro (una vez)
+
+HERO4 Black con firmware **HD4.02.05**.
+
+1. **Problema:** con las credenciales de fábrica (después de "Reset Wi-Fi", red `GPxxxxxxxx`) la cámara se queda en modo de emparejamiento y **apaga su Wi-Fi a los 3 minutos**. Este firmware no tiene las rutas de emparejamiento, así que no se puede "emparejar" desde la Pi.
+2. **Solución:** ponerle nombre y clave propios desde la Pi, conectada a la red de fábrica en esos 3 minutos:
+
+   ```bash
+   curl "http://10.5.5.9/gp/gpControl/command/wireless/ap/ssid?ssid=ductobot-gopro&pw=<clave-de-8-o-más-caracteres>"
+   ```
+
+   La clave real va en `../.env` como `GOPRO_PASSWORD`, nunca en el repo.
+3. En la cámara: **Wireless → GoPro App** (no "Pair" ni "RC").
+4. En la Pi: `bash conectar_gopro.sh` (lo corre `instalar.sh`). Crea la conexión `gopro` en el adaptador USB con `never-default`: la Pi queda en `10.5.5.100` y el internet sigue por `wlan0`.
+
+**Ver que funcionó:** `ping 10.5.5.9` contesta; el log dice `video recibido`; `curl http://localhost:8090/estado` da `"conectada": true`.
+
+## Problemas comunes
+
+| Síntoma | Revisar |
+|---|---|
+| Log: `GoPro no contesta en 10.5.5.9` | ¿Wireless prendido en la cámara (GoPro App)? `nmcli con show --active` debe mostrar `gopro`; `nmcli con up gopro` |
+| La Wi-Fi de la cámara se apaga a los 3 min | Tiene credenciales de fábrica: ponerle SSID y clave propios (paso 2) |
+| Conecta pero nunca llega video (`transmisión pedida; esperando video` repetido) | La cámara está en el menú de ajustes o en modo foto: salir del menú; el servicio pide modo video solo |
+| El video se congela cada tanto | Señal débil entre cámara y adaptador; batería de la GoPro; el servicio reinicia solo a los 5 s |
+| Sin internet al conectar la GoPro | La conexión `gopro` debe tener `ipv4.never-default yes` |
+| No encuentra el adaptador | `nmcli dev` debe listar `wlx14d64da99daa`; o fijar `GOPRO_IFACE` en `.env` |
+| `detector: sin Coral; probando en CPU` | `lsusb` debe mostrar `1a6e:089a` (o `18d1:9302`); instalar `libedgetpu`; modelo compilado con `edgetpu_compiler` |
+| La web dice "Cámara sin señal" | `systemctl status ductobot-video`; abrir `http://<pi>:8090/stream.mjpg` directo |
+
+## Mini glosario
+
+- **MPEG-TS / H.264:** el formato en que la GoPro manda su video comprimido.
+- **UDP:** forma de mandar datos por la red sin confirmar que llegaron; rápido, bueno para video.
+- **Keepalive:** mensaje periódico que le dice a la cámara "sigo aquí".
+- **ffmpeg:** programa que convierte video entre formatos; aquí lo pasa a imágenes sueltas.
+- **MJPEG:** video hecho de JPEG uno tras otro; el navegador lo muestra sin plugins.
+- **Edge TPU / Coral:** acelerador USB que corre redes neuronales compiladas para él.
+- **TFLite:** formato de modelo de TensorFlow para dispositivos pequeños.

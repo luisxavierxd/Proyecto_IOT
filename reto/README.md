@@ -1,66 +1,293 @@
 # Ductobot — reto final
 
-Robot de inspección de tuberías. Mide **rumbo** (magnetómetro/brújula), **distancia recorrida** (acelerómetro + brújula) y **TDS** (sólidos disueltos en el agua) a lo largo de la tubería; una cámara GoPro manda video a la Raspberry Pi, que corre detección con un Coral.
+**Propósito:** robot de inspección de tuberías. Recorre el tubo midiendo **rumbo**, **distancia recorrida** y **TDS** (qué tan sucia está el agua), una GoPro manda video a la Raspberry Pi, y todo se ve en una **tablet táctil** junto al tubo y en un **dashboard web** desde cualquier laptop o celular del equipo. Cada **fuga** queda registrada con el metro de tubería donde se encontró.
 
+**Estado:** la tablet (ESP32-S3), la Raspberry Pi (bases de datos, Grafana, web, video de la GoPro) y el registro de fugas funcionan. Los **sensores del robot todavía se simulan** dentro de la S3, porque el ESP32 del robot y el de la boya (`esp32/`) no existen aún. El detector de fugas por cámara espera su modelo.
+
+| | |
+|---|---|
+| Entradas | sensores del robot (hoy simulados en la S3); video de la GoPro HERO4 por Wi-Fi; toques en la pantalla de la tablet y en la web |
+| Salidas | pantalla de la tablet; InfluxDB y MySQL en la Pi; Grafana y dashboard web por HTTPS en la tailnet; fotos de cada fuga |
+| Depende de | Raspberry Pi 5 con Docker y Tailscale; ESP32-S3 N16R8 + módulo SSD1963 de 5"; batería LiPo 3S con buck de 5 V; GoPro HERO4 Black; Coral USB |
+
+## En palabras simples
+
+Ductobot tiene tres partes que se pasan los datos en cadena:
+
+1. **El robot** va dentro del tubo con sus sensores: una brújula (magnetómetro) y un acelerómetro para saber hacia dónde va, qué tan rápido y cuánto ha avanzado, y un sensor de **TDS** que mide los sólidos disueltos en el agua (si sube mucho, probablemente hay una fuga o entra tierra). Los datos salen por radio (ESP-NOW) a una **boya** que se queda afuera.
+2. **La tablet** es una ESP32-S3 con una pantalla táctil de 5". Muestra los datos del robot y el estado de la Pi, y tiene botones (por ejemplo **Marcar fuga**). Se conecta a la Pi con un cable USB y le pasa todo lo que recibe.
+3. **La Raspberry Pi 5** es el "servidor": guarda los datos en dos bases (InfluxDB y MySQL), recibe el video de la GoPro, lo pasa por un detector en el Coral y publica dos páginas: **Grafana** y un **dashboard web propio**. Por **Tailscale** (una red privada tipo VPN) cualquier compañero las abre desde su laptop o celular, esté donde esté.
+
+Mientras no exista la boya, la S3 se inventa los datos del robot con un ciclo de 60 s (avanza a ~0.3 m/s, pasa por una zona de agua sucia entre 6 y 9 m y la boya "se pierde" unos segundos). Todo lo que viene después de la S3 es real.
+
+## Sistema completo
+
+```mermaid
+flowchart LR
+    subgraph robot["Robot Ductobot, dentro del tubo"]
+        mag["Magnetómetro<br/>brújula"]
+        acc["Acelerómetro"]
+        tdss["Sensor TDS"]
+        esprob["ESP32 del robot<br/>pendiente"]
+    end
+    subgraph boya["Boya, afuera del tubo"]
+        espboya["ESP32 de la boya<br/>reto/esp32/, pendiente"]
+    end
+    subgraph tablet["Tablet"]
+        s3["ESP32-S3 N16R8<br/>reto/esp32-s3/"]
+        lcd["Pantalla 5 pulgadas SSD1963<br/>touch XPT2046"]
+    end
+    subgraph pi["Raspberry Pi 5, pi5-iot"]
+        rx["receptor.py<br/>servicio systemd"]
+        vid["video.py<br/>servicio systemd, :8090"]
+        coral["Coral USB<br/>Edge TPU"]
+        subgraph docker["Docker"]
+            influx[("InfluxDB :8087")]
+            mysql[("MySQL :3306")]
+            graf["Grafana :3001"]
+            adm["Adminer :8081"]
+            web["Web con Caddy :8088"]
+        end
+        tss["tailscale serve<br/>HTTPS :443 y :8443"]
+    end
+    gopro["GoPro HERO4 Black<br/>su propia Wi-Fi, 10.5.5.9"]
+    nav["Navegadores del equipo<br/>laptops y celulares en la tailnet"]
+
+    mag --> esprob
+    acc --> esprob
+    tdss --> esprob
+    esprob -- "ESP-NOW<br/>pendiente" --> espboya
+    espboya -. "pendiente<br/>hoy se simula en la S3" .-> s3
+    s3 -- "bus paralelo 16 bits" --> lcd
+    lcd -- "touch por SPI" --> s3
+    s3 -- "USB del CH343<br/>JSON por línea, 115200" --> rx
+    rx -- "estado de la Pi cada 1 s" --> s3
+    rx --> influx
+    rx --> mysql
+    gopro -- "adaptador Wi-Fi USB<br/>video por UDP 8554" --> vid
+    vid --> coral
+    vid -- "eventos de fuga y fotos" --> rx
+    influx --> graf
+    mysql --> graf
+    mysql --> adm
+    influx -- "solo consultas" --> web
+    vid -- "/video/" --> web
+    web --> tss
+    graf --> tss
+    tss -- "Tailscale" --> nav
 ```
-Robot (sensores) ──ESP-NOW──► boya (ESP32) ──► ESP32-S3 "tablet" ──USB CH343──► Raspberry Pi 5
-                                               pantalla táctil 5"                InfluxDB + MySQL + Grafana
-GoPro ──Wi-Fi──────────────────────────────────────────────────────────────────► (video + Coral)
+
+## Qué es real y qué es simulado hoy
+
+| Parte | Hoy | Dónde |
+|---|---|---|
+| Rumbo, velocidad, distancia, TDS | **Simulado** (ciclo de 60 s) | `esp32-s3/src/simulacion.cpp` (`USAR_SIMULACION 1`) |
+| Enlace con la boya (RSSI, pérdidas, "boya sin señal") | **Simulado** | igual |
+| ESP32 del robot y de la boya | **No existe todavía** | `esp32/` (pendiente) |
+| Medidor de batería | No hay | — |
+| Pantalla, touch, botones de la tablet | Real | `esp32-s3/` |
+| Enlace USB S3 ↔ Pi | Real | `esp32-s3/src/enlace_pi.cpp`, `rasp/receptor/` |
+| Estado de la Pi (temperatura, internet, Tailscale, Coral, GoPro) | Real | `rasp/receptor/estado_pi.py` |
+| InfluxDB, MySQL, Grafana, Adminer, web | Real | `rasp/docker-compose.yml` |
+| Video de la GoPro en la web | Real | `rasp/video/video.py` |
+| Video en la pantalla de la tablet | **No**: la ventana de video es un marcador de 480×270 | `esp32-s3/src/ui.cpp` |
+| Detector de fugas por cámara | **Sin modelo** (el Coral se detecta, pero no hay `.tflite`) | `rasp/modelos/` |
+| Fugas por TDS y por botón Marcar fuga | Real (con TDS simulado) | `rasp/receptor/receptor.py` |
+| Botones Luz, Detener, Detección | Solo se registran como eventos; no mueven nada todavía | tabla `eventos` |
+
+## Una muestra de telemetría, de punta a punta
+
+Desde que el sensor mide hasta que la gráfica se mueve en el navegador pasa alrededor de 1 a 2 s.
+
+```mermaid
+sequenceDiagram
+    participant SEN as Sensores del robot
+    participant S3 as Tablet ESP32-S3
+    participant RX as receptor.py en la Pi
+    participant INF as InfluxDB
+    participant MY as MySQL
+    participant WEB as Web con Caddy
+    participant NAV as Navegador
+    SEN->>S3: rumbo, distancia, velocidad, TDS<br/>hoy: simulacion.cpp cada 250 ms
+    S3->>S3: guarda en estado y redibuja la pantalla
+    S3->>RX: línea JSON t=tel cada 500 ms
+    RX->>INF: punto telemetria, tags corrida y equipo
+    RX->>MY: fila en la tabla telemetria
+    RX->>S3: línea JSON t=pi cada 1 s, sirve de heartbeat
+    loop cada 1 s
+        NAV->>WEB: POST /api/v2/query, sin token
+        WEB->>INF: misma consulta, Caddy agrega el token
+        INF-->>WEB: CSV anotado
+        WEB-->>NAV: datos nuevos y los paneles se redibujan
+    end
 ```
+
+## Cómo se registra una fuga
+
+Hay tres orígenes. Todas terminan igual: el receptor guarda la fuga en las dos bases con la **distancia del robot en ese momento**, el TDS y una foto de la GoPro, y le avisa a la tablet cuántas van.
+
+| Origen | Cuándo |
+|---|---|
+| `camara` | el detector ve una fuga con confianza de 0.5 o más (máximo un evento cada 3 s; dentro de 0.3 m cuenta como la misma) |
+| `tds` | el TDS pasa de **900 ppm**; la siguiente se cuenta hasta que baje de 850 y vuelva a subir |
+| `manual` | botón **Marcar fuga** de la tablet o de la web |
+
+```mermaid
+sequenceDiagram
+    participant VID as video.py
+    participant S3 as Tablet S3
+    participant NAV as Web
+    participant RX as receptor.py
+    participant DB as InfluxDB y MySQL
+    alt origen camara
+        VID->>VID: el detector ve una fuga, guarda foto<br/>y publica un evento en /estado
+        RX->>VID: GET /estado, cada 1 s
+        VID-->>RX: evento nuevo con foto y confianza
+    else origen tds
+        S3->>RX: t=tel con TDS arriba de 900
+        RX->>VID: POST /captura, origen tds, interno
+        VID-->>RX: nombre de la foto
+    else origen manual desde la tablet
+        S3->>RX: t=cmd, boton captura
+        RX->>VID: POST /captura, origen manual, interno
+        VID-->>RX: nombre de la foto
+    else origen manual desde la web
+        NAV->>VID: POST /video/captura, pasando por Caddy
+        VID->>VID: guarda foto y publica un evento manual
+        RX->>VID: GET /estado, cada 1 s
+        VID-->>RX: evento nuevo
+    end
+    RX->>DB: fuga con distancia_m, origen, confianza, tds_ppm y foto
+    RX->>S3: t=pi con fugas y fuga_m
+    Note over S3: muestra "N FUGAS, última a X m"
+```
+
+## Carpetas
 
 | Carpeta | Dispositivo | Qué hace | Estado |
 |---|---|---|---|
-| [`esp32-s3/`](esp32-s3/README.md) | ESP32-S3 N16R8 + pantalla SSD1963 800×480 con touch | Dashboard táctil (sensores, Pi, video); reenvía la telemetría a la Pi | Funciona (sensores simulados) |
-| [`rasp/`](rasp/README.md) | Raspberry Pi 5 (Ubuntu) | Guarda la telemetría en InfluxDB y MySQL, Grafana, flashea la S3 | Listo para instalar |
-| `esp32/` | ESP32 de la boya / robot | Lee los sensores y los manda por ESP-NOW | Pendiente |
+| [`esp32-s3/`](esp32-s3/README.md) | ESP32-S3 N16R8 + pantalla SSD1963 800×480 con touch | Dashboard táctil; reenvía la telemetría a la Pi | Funciona (sensores simulados) |
+| [`esp32-s3/referencia_espidf/`](esp32-s3/referencia_espidf/README.md) | la misma S3 | Primera versión en ESP-IDF y los hallazgos del hardware | Solo referencia |
+| [`rasp/`](rasp/README.md) | Raspberry Pi 5 (Ubuntu 24.04) | Receptor, InfluxDB, MySQL, Grafana, web, video, flasheo de la S3 | Instalado en `pi5-iot` |
+| [`rasp/web/`](rasp/web/README.md) | (corre en la Pi, en Docker) | Dashboard web propio | Funciona |
+| [`rasp/video/`](rasp/video/README.md) | (corre en la Pi) | Video de la GoPro, detector, fotos | Funciona (sin modelo) |
+| [`rasp/modelos/`](rasp/modelos/README.md) | — | Dónde va el modelo del detector | Sin modelo |
+| `esp32/` | ESP32 de la boya / robot | Leer sensores y mandarlos por ESP-NOW | Pendiente |
 
-## Uso rápido
+## Arranque rápido
 
-**1. Pi (una vez):** clonar el repo y correr el instalador.
+**1. Pi (una vez).** Clonar el repo y correr el instalador. Detalle en [`rasp/README.md`](rasp/README.md#instalar).
 
 ```bash
 git clone git@github.com:luisxavierxd/Proyecto_IOT.git ~/Proyecto_IOT
 cd ~/Proyecto_IOT/reto/rasp
-./instalar.sh        # la primera vez crea .env: cambiar contraseñas y repetir
+./instalar.sh        # la primera vez crea .env y se detiene: poner contraseñas propias
+./instalar.sh        # ahora sí instala todo
 ```
 
-**2. S3:** conectarla a la Pi por el USB del **CH343** (no el USB nativo) y flashear desde la Pi:
+**2. Tablet.** Conectar la S3 a la Pi por el USB del **CH343** (nunca el USB nativo) y flashear desde la Pi:
 
 ```bash
 ~/Proyecto_IOT/reto/rasp/flashear.sh
 ```
 
-La primera vez que arranca pide calibrar el touch (tocar 4 flechas).
+La primera vez que arranca pide **calibrar el touch** (tocar la punta de 4 flechas con la uña o un stylus).
 
-**3. Ver los datos.** Desde cualquier máquina de la tailnet (Tailscale), con HTTPS:
+**3. Ver los datos** desde cualquier máquina con Tailscale en la tailnet: abrir **https://pi5-iot.taila98768.ts.net**.
+
+**Ver que funcionó:** en la tablet los LEDs **PI** y **BOYA** del encabezado están en verde y no aparece la franja roja; en la web la cabecera dice que está en vivo y los números se mueven; `journalctl -u ductobot-receptor -f` en la Pi muestra `S3 conectada en /dev/ttyACM0`.
+
+## Direcciones
+
+Por HTTPS, para toda la tailnet (lo publica `rasp/publicar_tailscale.sh`; no es público en internet):
 
 | Qué | Dirección |
 |---|---|
 | **Dashboard web** | **https://pi5-iot.taila98768.ts.net** |
 | Grafana | https://pi5-iot.taila98768.ts.net:8443 |
 
-Lo publica `rasp/publicar_tailscale.sh` con `tailscale serve` (solo la tailnet, no es público). Desde la red local o por la IP de Tailscale también se entra directo a cada puerto:
+Directo a cada puerto, desde la red local o por la IP de Tailscale de la Pi (`100.99.190.38`). Las contraseñas están en el `.env` de la Pi, **nunca en el repo**:
 
-| Qué | Dirección | Usuario |
+| Qué | Puerto | Usuario |
 |---|---|---|
 | Dashboard web | `http://<pi>:8088` | sin usuario (solo lectura) |
 | Grafana | `http://<pi>:3001` | `admin` / `GF_PASSWORD` |
 | InfluxDB | `http://<pi>:8087` | `admin` / `INFLUX_PASSWORD` |
-| Adminer (MySQL) | `http://<pi>:8081` | `MYSQL_USER` / `MYSQL_PASSWORD`, servidor `mysql` |
-| MySQL directo | `<pi>:3306`, base `ductobot` | igual |
+| Adminer (MySQL en el navegador) | `http://<pi>:8081` | `MYSQL_USER` / `MYSQL_PASSWORD`, servidor `mysql` |
+| MySQL directo | `<pi>:3306`, base `ductobot` | igual que Adminer |
+| Video de la GoPro | `http://<pi>:8090/stream.mjpg` | sin usuario |
 
-**Actualizar** después de cambios en el repo:
+## Actualizar
+
+Después de un cambio en el repo, en la Pi (por SSH):
 
 ```bash
 cd ~/Proyecto_IOT && git pull
-sudo systemctl restart ductobot-receptor      # si cambió el receptor
-reto/rasp/flashear.sh                         # si cambió la S3
-(cd reto/rasp && docker compose up -d --build web)   # si cambió la web
+sudo systemctl restart ductobot-receptor              # si cambió rasp/receptor/
+sudo systemctl restart ductobot-video                 # si cambió rasp/video/
+reto/rasp/flashear.sh                                 # si cambió esp32-s3/
+(cd reto/rasp && docker compose up -d --build web)    # si cambió rasp/web/
+(cd reto/rasp && docker compose up -d)                # si cambió docker-compose.yml o Grafana
 ```
 
 ## Desarrollo desde una laptop
 
-- Firmware de la S3: [PlatformIO](https://platformio.org/) (Arduino). `cd esp32-s3 && pio run -t upload --upload-port COMxx`, siempre por el CH343.
-- El receptor se prueba sin hardware: `python rasp/receptor/receptor.py --simular`.
-- **No conectar el USB nativo de la S3 a la laptop**: tumbó Windows dos veces (pantallazo azul).
-- Lo que se aprendió del hardware de la pantalla (alimentación, capacitores, pull-up en GPIO0) está en [`esp32-s3/referencia_espidf/README.md`](esp32-s3/referencia_espidf/README.md).
+- **Firmware de la S3:** PlatformIO con Arduino. `cd esp32-s3` y `pio run -t upload --upload-port COMxx`, **siempre por el CH343**. Ver [`esp32-s3/README.md`](esp32-s3/README.md#compilar-y-subir).
+- **No conectar el USB nativo de la S3 a la laptop:** tumbó Windows dos veces (pantallazo azul `0xEF`).
+- **Receptor sin hardware:** `python rasp/receptor/receptor.py --simular` inventa telemetría (necesita InfluxDB y MySQL alcanzables, o `--sin-influx` / `--sin-mysql`).
+- **Web contra la Pi:** ver [`rasp/web/README.md`](rasp/web/README.md#desarrollo).
+
+## Energía y alimentación
+
+```mermaid
+flowchart LR
+    lipo["LiPo 3S<br/>12.6 V llena<br/>mantener arriba de 10.5 V"] --> buck["Buck 5 V 3 A"]
+    buck --> riel["Riel de 5 V<br/>de la protoboard"]
+    riel --> caps["1000 µF + 2.2 µF + 0.22 µF<br/>pegados al conector"]
+    caps --> mod["Módulo de pantalla<br/>pines 5V y LED_A"]
+    riel --> s3["ESP32-S3<br/>pin 5V"]
+    s3 -- "3V3 de la S3" --> mod33["Módulo de pantalla<br/>pin 3.3V, lógica"]
+    lipo -. "recomendado:<br/>buck propio 5 V 5 A" .-> pi["Raspberry Pi 5<br/>+ Coral + adaptador Wi-Fi"]
+    gnd["GND común:<br/>S3, módulo, buck y Pi"]
+```
+
+En las pruebas, la Pi también se alimentó de la misma LiPo. Un solo buck de 5 V 3 A no alcanza para la Pi 5, el Coral, la pantalla y la S3 juntos: la Pi debe ir en **su propio buck de 5 V 5 A** (o una fuente USB-C de 5 V 5 A en banco), con el **GND común** al resto.
+
+**Lección de la batería:** con la LiPo 3S a **~9.6 V** (casi vacía) todo falló al mismo tiempo: rayas en la pantalla, la Wi-Fi se caía y la Pi dejó de contestar. Parecía un problema de software y era la batería.
+
+- Medir la LiPo antes de cada prueba y **cargarla si baja de ~10.5 V** (3.5 V por celda). Nunca dejarla bajar de 9 V: se daña.
+- La **Pi 5 necesita 5 V firmes con 3 a 5 A**; el Coral y el adaptador Wi-Fi USB suben el consumo.
+- En la Pi, `vcgencmd get_throttled` debe dar **`throttled=0x0`**. Cualquier otro valor = hubo bajo voltaje o calentamiento.
+- Detalles del cableado de la pantalla (capacitores, 3.3 V, pull-up de GPIO0) en [`esp32-s3/README.md`](esp32-s3/README.md#alimentación).
+
+## Problemas comunes
+
+| Síntoma | Revisar |
+|---|---|
+| Rayas en la pantalla, Wi-Fi que se cae y la Pi no contesta, todo a la vez | Batería baja (menos de ~10.5 V) o fuente débil. `vcgencmd get_throttled` en la Pi |
+| La tablet muestra **PI SIN ENLACE** | Cable USB al CH343 (no al nativo); `systemctl status ductobot-receptor`; que nadie más tenga el puerto abierto (monitor serial, `flashear.sh`) |
+| La tablet muestra **BOYA SIN SEÑAL** unos segundos cada minuto | Normal con la simulación (la boya "se pierde" entre los 40 y 44 s del ciclo) |
+| La web dice **Sin conexión** | Que el contenedor `ductobot-web` y `ductobot-influx` estén arriba: `docker compose ps` en `rasp/` |
+| La web abre pero sin datos nuevos | El receptor no recibe nada: `journalctl -u ductobot-receptor -f` |
+| No abre `https://pi5-iot...` | Tailscale prendido en tu laptop/celular y en la misma tailnet; `sudo tailscale serve status` en la Pi |
+| "Cámara sin señal" en la web | Ver [`rasp/video/README.md`](rasp/video/README.md#problemas-comunes) |
+| `ssh` por Tailscale pide abrir el navegador | Es el modo *check* de Tailscale SSH; ver [`rasp/README.md`](rasp/README.md#problemas-comunes) |
+| Pantalla blanca, barras o líneas en la tablet | Ver [`esp32-s3/README.md`](esp32-s3/README.md#problemas-comunes) |
+
+## Mini glosario
+
+- **Telemetría:** los datos que manda el robot mientras trabaja (rumbo, distancia, TDS…).
+- **TDS (Total Dissolved Solids):** sólidos disueltos en el agua, en ppm. Verde < 600, ámbar 600–900, rojo > 900.
+- **Corrida:** cada arranque del receptor de la Pi; todos los datos llevan su nombre (fecha y hora, p. ej. `20261018-170000`).
+- **ESP-NOW:** radio directa entre ESP32, sin router de Wi-Fi.
+- **Boya:** el ESP32 que se queda afuera del tubo y recibe los datos del robot.
+- **CH343:** el chip USB-serial de la DevKit de la S3. Es el único puerto USB que se usa.
+- **Heartbeat:** mensaje periódico que dice "sigo vivo"; si deja de llegar 2.5 s, la tablet marca PI SIN ENLACE.
+- **Docker:** programa que corre cada servicio (InfluxDB, MySQL, Grafana, web) en su propia "caja" ya configurada; se levantan todos con `docker compose up -d`.
+- **systemd:** el administrador de servicios de Linux; arranca el receptor y el video al prender la Pi y los reinicia si fallan.
+- **InfluxDB:** base de datos de series de tiempo (un valor por instante); la usan Grafana y la web.
+- **MySQL:** base de datos de tablas con SQL; la que pide el curso.
+- **Grafana:** página para armar gráficas sobre las bases de datos.
+- **Tailscale / tailnet:** red privada que une las máquinas del equipo como si estuvieran en la misma red; `tailscale serve` publica páginas con HTTPS solo dentro de ella.
+- **Coral (Edge TPU):** acelerador USB para correr redes neuronales rápido en la Pi.
+- **LVGL:** librería para hacer interfaces (botones, gráficas, pestañas) en microcontroladores.

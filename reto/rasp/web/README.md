@@ -16,13 +16,34 @@ Es una página que muestra al robot mientras inspecciona la tubería. Lo princip
 
 ```mermaid
 flowchart LR
-    rx["receptor.py"] --> influx[("InfluxDB :8087")]
-    influx -- "solo POST /api/v2/query<br/>token del servidor" --> caddy["imagen web<br/>(Caddy) :8088"]
-    caddy --> nav["navegador"]
-    video["servicio de video<br/>(GoPro) :8090"] -- "GET /video/*<br/>POST /video/captura" --> caddy
+    rx["receptor.py<br/>servicio de la Pi"] --> influx[("InfluxDB :8087<br/>bucket ductobot")]
+    subgraph imagen["Contenedor ductobot-web :8088"]
+        caddy["Caddy"]
+        dist["dist/<br/>página ya compilada"]
+    end
+    nav["Navegador"] -- "GET /" --> caddy
+    caddy --> dist
+    nav -- "POST /api/v2/query<br/>sin token" --> caddy
+    caddy -- "misma consulta<br/>+ token del servidor" --> influx
+    nav -- "GET /video/stream.mjpg, /video/estado<br/>POST /video/captura" --> caddy
+    caddy -- "host.docker.internal:8090" --> video["video.py<br/>GoPro :8090"]
+    nav -- "GET /config.json" --> caddy
     influx --> grafana["Grafana :3001"]
     nav -. "Abrir en Grafana" .-> grafana
+    tss["tailscale serve<br/>https :443"] --> caddy
 ```
+
+Qué deja pasar Caddy:
+
+| Ruta | Método | Va a |
+|---|---|---|
+| `/api/v2/query` | POST | InfluxDB, con el token agregado por Caddy |
+| `/api/*` (todo lo demás) | cualquiera | **403** |
+| `/video/*` | GET, HEAD | servicio de video de la Pi |
+| `/video/captura` | POST | servicio de video (guarda una foto y marca una fuga) |
+| `/video/*` (otro método) | — | **403** |
+| `/config.json` | GET | org, bucket y URL de Grafana (sin secretos) |
+| todo lo demás | GET | la página (`/srv`, con `index.html` de respaldo) |
 
 Cómo está armado por dentro:
 
@@ -46,6 +67,40 @@ Mini glosario:
 - **Proxy:** Caddy recibe las consultas de la página, les pone el token y las pasa a InfluxDB. Solo deja pasar `POST /api/v2/query`; todo lo demás de `/api/` responde 403.
 - **CSV anotado:** el formato en que InfluxDB responde las consultas.
 - **Fuga:** un punto del measurement `fugas` (tag `origen` = `camara` | `tds` | `manual`; campos `distancia_m`, `confianza`, `tds_ppm` y `foto`, el archivo en `/video/fotos/`). La página solo las lee; «Marcar fuga» le pide la foto al servicio de video y el receptor la registra.
+
+## En vivo y revisión
+
+La página siempre carga la **corrida completa** (el perfil de TDS necesita todo el recorrido; una hora a 2 Hz son ~7 200 filas). Después:
+
+| Modo | Cuándo | Qué hace |
+|---|---|---|
+| **En vivo** | la corrida tuvo datos hace menos de 2 min | pide lo nuevo cada **1 s** desde el último dato recibido (con 5 s de solape); si falla, reintenta con espera creciente hasta 15 s |
+| **Sin datos hace N s** | en vivo, pero no llega nada nuevo por más de 3 s | sigue preguntando; el receptor o la S3 dejaron de mandar |
+| **Sin conexión** | la consulta a InfluxDB falla | reintenta solo |
+| **Revisión** | se eligió una corrida vieja | carga una vez; con más de ~20 000 puntos promedia (`aggregateWindow`) y la cabecera dice cada cuánto |
+
+El selector de corrida lista las de los últimos 30 días; **Última** sigue en vivo a la más nueva. En vivo, mover la línea de tiempo deja de seguir el presente; **Volver a en vivo** regresa.
+
+```mermaid
+sequenceDiagram
+    participant NAV as Navegador
+    participant CAD as Caddy
+    participant INF as InfluxDB
+    NAV->>CAD: lista de corridas, últimos 30 días
+    CAD->>INF: consulta Flux + token
+    INF-->>NAV: corridas, la más nueva primero
+    NAV->>CAD: corrida completa, measurements telemetria, estado_pi, eventos y fugas
+    INF-->>NAV: CSV anotado
+    alt último dato hace menos de 2 min
+        loop cada 1 s
+            NAV->>CAD: datos desde el último _time menos 5 s
+            INF-->>NAV: filas nuevas
+            NAV->>NAV: agrega a la sesión y redibuja
+        end
+    else corrida vieja
+        NAV->>NAV: modo Revisión, sin más consultas
+    end
+```
 
 ## Paneles
 
@@ -81,7 +136,36 @@ npm run lint       # oxlint
 npm run build      # dist/
 ```
 
-`npm run dev` hace lo mismo que Caddy: reenvía `POST /api/v2/query` a `INFLUX_URL` (o `http://localhost:8087`) con `INFLUX_READ_TOKEN` o `INFLUX_TOKEN`, y sirve `/config.json`, leyendo `reto/rasp/.env` (otra carpeta con `ENV_DIR`). Igual que Caddy, reenvía `/video/*` a `VIDEO_URL` (o `http://localhost:8090`): GET para todo y POST solo a `/video/captura`. Desde la laptop, contra la Pi: `INFLUX_URL=http://<pi>:8087` y `VIDEO_URL=http://<pi>:8090` en ese `.env`. Sin InfluxDB ni video alcanzables la página abre igual y muestra «Sin conexión», «sin datos» y «Cámara sin señal».
+`npm run dev` hace lo mismo que Caddy: reenvía `POST /api/v2/query` a `INFLUX_URL` (o `http://localhost:8087`) con `INFLUX_READ_TOKEN` o `INFLUX_TOKEN`, y sirve `/config.json`, leyendo `reto/rasp/.env` (otra carpeta con `ENV_DIR`). Igual que Caddy, reenvía `/video/*` a `VIDEO_URL` (o `http://localhost:8090`): GET para todo y POST solo a `/video/captura`. Sin InfluxDB ni video alcanzables la página abre igual y muestra «Sin conexión», «sin datos» y «Cámara sin señal».
+
+**Desde la laptop, contra la Pi** (con Tailscale prendido): en `reto/rasp/.env` de la laptop poner `INFLUX_URL=http://pi5-iot:8087`, `VIDEO_URL=http://pi5-iot:8090`, `INFLUX_ORG` y un token (de preferencia de solo lectura). El `.env` de la laptop tampoco se sube.
+
+```mermaid
+flowchart LR
+    edit["Editar src/<br/>en la laptop"] --> dev["npm run dev<br/>localhost:5173"]
+    dev -- "proxy de Vite<br/>igual que Caddy" --> pi["InfluxDB y video<br/>de la Pi"]
+    dev --> ok{"¿Se ve bien?"}
+    ok -- "no" --> edit
+    ok -- "sí" --> test["npm test<br/>npm run lint"]
+    test --> push["git push"]
+    push --> pull["En la Pi: git pull"]
+    pull --> build["docker compose up -d --build web"]
+    build --> listo["https://pi5-iot.taila98768.ts.net"]
+```
+
+Para agregar un panel: el tipo va en `panels.tsx` (o `leakPanels.tsx`), y su lugar en los tableros predeterminados en `src/layouts/*.json`. Si se cambia un tablero predeterminado, subir la versión de la clave de guardado en `dashboard.ts` para que todos lo vean.
+
+**Problemas comunes**
+
+| Síntoma | Revisar |
+|---|---|
+| «Sin conexión» | Contenedores `ductobot-web` e InfluxDB arriba (`docker compose ps`); en dev, `INFLUX_URL` y el token del `.env` |
+| Errores 401 en la consola | Token equivocado o sin permiso de lectura sobre `ductobot` |
+| «Sin datos hace N s» | El receptor no está escribiendo: `journalctl -u ductobot-receptor -f` |
+| «Cámara sin señal» | Servicio de video: ver [`../video/README.md`](../video/README.md#problemas-comunes) |
+| No aparece un cambio después de `git pull` | Faltó `docker compose up -d --build web`; recargar sin caché (Ctrl+Shift+R) |
+| Tablero viejo después de actualizar | Se guarda en el navegador: **Restablecer** o borrar la clave `ductobot-dashboards-v2` |
+| «Abrir en Grafana» va a una dirección vieja | `GRAFANA_URL` en `.env` (lo pone `publicar_tailscale.sh`) y `docker compose up -d web` |
 
 ## Docker
 

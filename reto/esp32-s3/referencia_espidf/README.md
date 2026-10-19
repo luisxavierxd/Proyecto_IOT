@@ -2,6 +2,8 @@
 
 Primera versión del firmware de la S3, hecha con **ESP-IDF 5.5** (PlatformIO `framework = espidf`) para levantar la pantalla SSD1963. El proyecto del equipo se pasó a **Arduino** (`../`), pero aquí quedan el código y lo que se descubrió con él. **No se usa en producción.**
 
+> Volver al firmware que sí se usa: [`../README.md`](../README.md) (conexiones, pantallas, protocolo con la Pi). Vista general del proyecto: [`../../README.md`](../../README.md).
+
 ## Qué hay
 
 | Archivo | Qué hace | Estado |
@@ -38,6 +40,16 @@ Modos en `src/main.c`: `PIN_TEST`, `RUN_DIAG`, `RUN_PATTERNS`.
 - PLL `E2 1E 02 54` engancha (`E4 → 04`).
 - Orientación: MADCTL `0x02` con el panel montado al revés.
 - Mediciones a 5 MHz: pantalla completa 77.7 ms, ventana 480×270 26.1 ms (coinciden con lo calculado).
+
+**Diferencias con la versión Arduino** (`../`)
+
+| Tema | Aquí (ESP-IDF) | Versión Arduino |
+|---|---|---|
+| Reloj del bus | 5 MHz (las mediciones de abajo) | 10 MHz (`freq_write` en `pantalla.h`), estable en protoboard |
+| Touch | `touch.c` usa T_IRQ (GPIO38); nunca se compiló | Sin IRQ: T_IRQ nunca bajó al tocar, se lee por presión por SPI (LovyanGFX) |
+| Orientación | MADCTL `0x02` fijo | `PANTALLA_ROTACION` en `pantalla.h` (0 o 2) |
+| Calibración del touch | afín de 3 puntos en NVS | `calibrateTouch` de LovyanGFX, 4 flechas, en NVS |
+| Puerto | `COM21` era el CH343 en la laptop del autor | el COM cambia en cada máquina; siempre el CH343 |
 
 **Arranque**
 

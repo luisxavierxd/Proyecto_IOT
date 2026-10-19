@@ -1,54 +1,310 @@
-# ESP32-S3: tablet de Ductobot
+# esp32-s3/ — tablet de Ductobot
 
-Pantalla táctil de 5" (SSD1963, 800×480) con el dashboard del sistema: sensores del robot, estado de la Raspberry Pi y ventana de video.
+**Propósito:** pantalla táctil de 5" junto al tubo con el dashboard del sistema: sensores del robot, estado de la Raspberry Pi, fugas y botones. Además es el **puente** entre el robot y la Pi: le reenvía la telemetría por USB.
 
-Sensores del robot que se muestran (llegan por la boya):
+**Estado:** funciona en hardware. Pantalla, touch, las dos pantallas (Estado y Video), el enlace con la Pi y los botones listos. Los **sensores del robot se simulan** (`USAR_SIMULACION 1`) hasta que exista la boya; la ventana de video todavía no muestra video real.
 
-- **Magnetómetro (brújula) + acelerómetro:** rumbo, velocidad y distancia recorrida dentro de la tubería.
-- **TDS:** sólidos disueltos en ppm (verde < 600, ámbar 600–900, rojo > 900). La gráfica de abajo es el perfil de TDS contra la distancia recorrida.
-- No hay medidor de batería por ahora.
-
-**Stack:** Arduino (core 3.x, pioarduino) + [LovyanGFX](https://github.com/lovyan03/LovyanGFX) (pantalla y touch) + [LVGL 9](https://docs.lvgl.io/9.2/) (interfaz).
-
-## Archivos
-
-| Archivo | Qué es |
+| | |
 |---|---|
-| `include/pantalla.h` | Pines y configuración de la pantalla y el touch |
-| `include/estado.h` | Los datos que muestra el dashboard (una sola estructura) |
-| `src/simulacion.cpp` | Llena `estado` con datos falsos mientras no hay datos reales |
-| `src/ui.cpp` | El dashboard (pantallas Estado y Video; umbrales de TDS arriba del archivo) |
-| `src/main.cpp` | `setup()` / `loop()`: arranque, calibración del touch, LVGL |
-| `referencia_espidf/` | Primera versión en ESP-IDF y **todo lo que se aprendió del hardware**: leer su README |
+| Entradas | sensores del robot (hoy `simulacion.cpp`; después la boya); mensajes `t=pi` de la Pi por el CH343; toques en la pantalla |
+| Salidas | dashboard en la pantalla SSD1963; mensajes `t=tel` (cada 500 ms) y `t=cmd` (botones) a la Pi |
+| Depende de | ESP32-S3 DevKitC-1 **N16R8**; módulo SSD1963 800×480 con touch XPT2046; buck de 5 V; Pi con `rasp/receptor/` (o cualquier monitor serial) |
 
-Para conectar datos reales: llenar `estado` desde la Pi o la boya y poner `USAR_SIMULACION 0` en `main.cpp`. Los botones de la pantalla Video llaman a `ui_boton_presionado()` en `main.cpp`.
+**Stack:** Arduino (core 3.x de [pioarduino](https://github.com/pioarduino/platform-espressif32)) + [LovyanGFX](https://github.com/lovyan03/LovyanGFX) (pantalla y touch) + [LVGL 9.2](https://docs.lvgl.io/9.2/) (interfaz) + [ArduinoJson 7](https://arduinojson.org/) (mensajes con la Pi).
+
+## En palabras simples
+
+Es como una tablet hecha a mano: una placa ESP32-S3 conectada a una pantalla de 5" con **16 cables de datos** (manda un pixel completo de 16 bits en cada pulso, por eso es rápida) y 5 de control, más 4 cables del touch.
+
+- **LovyanGFX** sabe "hablar" con el chip de la pantalla (SSD1963) y con el chip del touch (XPT2046).
+- **LVGL** dibuja la interfaz encima: pestañas, tarjetas, la brújula, la gráfica de TDS y los botones. Es como un "Android de juguete" para microcontroladores.
+- Todos los números que se ven salen de una sola estructura, `estado` (`include/estado.h`). Quien quiera mostrar un dato nuevo, lo agrega ahí.
+- Por el mismo cable USB que se usa para programarla (el del **CH343**), la S3 manda la telemetría a la Pi como texto JSON, una línea cada 500 ms, y recibe de la Pi su estado cada segundo. Se puede ver con cualquier monitor serial.
+
+El touch es **resistivo**: funciona por presión, no por contacto como un celular. Se usa con la **uña o un stylus**. Quitar la película de fábrica de la pantalla.
+
+## Hardware
+
+| Pieza | Detalle |
+|---|---|
+| Placa | ESP32-S3 DevKitC-1 **N16R8**: 16 MB de flash, 8 MB de PSRAM octal |
+| Puerto USB que se usa | **CH343** (USB-UART, UART0). Programa, logs y enlace con la Pi |
+| Puerto USB que **no** se usa | El nativo (USB-OTG). Tumbó la laptop con Windows dos veces (pantallazo azul `0xEF`). Nunca conectarlo a la laptop |
+| Pantalla | Módulo 5" **SSD1963**, 800×480, bus paralelo 8080 de 16 bits (RGB565) |
+| Touch | **XPT2046** resistivo, por SPI, leído por presión (sin IRQ) |
+| Alimentación | LiPo 3S → buck 5 V 3 A → riel de la protoboard |
 
 ## Conexiones
 
-| Módulo | ESP32-S3 |
-|---|---|
-| DB0–DB7 | 4, 5, 6, 7, 15, 16, 17, 18 |
-| DB8–DB15 | 8, 3, 9, 10, 11, 12, 13, 14 |
-| WR / RS / CS / REST / RD | 39 / 40 / 41 / 42 / 48 |
-| T_CLK / T_DIN / T_DO / T_CS | 47 / 21 / 1 / 2 (T_IRQ no se usa) |
-| `3.3V` | 3V3 de la S3 |
-| `5V` y `LED_A` | 5 V del buck, con **1000 µF + 2.2 µF + 0.22 µF** pegados al conector |
-| GND | común a todo (S3, módulo, buck, Pi) |
+### Bus de la pantalla y touch
 
-En la S3: **resistencia de 4.7 kΩ entre GPIO0 y 3V3**. No usar 0, 45, 46 ni 35–37.
+| GPIO S3 | Pin del módulo | Función |
+|---|---|---|
+| 4 | DB0 | dato bit 0 |
+| 5 | DB1 | dato bit 1 |
+| 6 | DB2 | dato bit 2 |
+| 7 | DB3 | dato bit 3 |
+| 15 | DB4 | dato bit 4 |
+| 16 | DB5 | dato bit 5 |
+| 17 | DB6 | dato bit 6 |
+| 18 | DB7 | dato bit 7 |
+| 8 | DB8 | dato bit 8 |
+| 3 | DB9 | dato bit 9 |
+| 9 | DB10 | dato bit 10 |
+| 10 | DB11 | dato bit 11 |
+| 11 | DB12 | dato bit 12 |
+| 12 | DB13 | dato bit 13 |
+| 13 | DB14 | dato bit 14 |
+| 14 | DB15 | dato bit 15 |
+| 39 | WR | pulso de escritura |
+| 40 | RS | comando (bajo) o dato (alto) |
+| 41 | CS | selección del chip |
+| 42 | REST | reset del SSD1963 |
+| 48 | RD | pulso de lectura. **Tiene que estar conectado**: sin él no se lee el ID. GPIO48 también maneja el LED WS2812 de la DevKit, por eso parpadea |
+| 47 | T_CLK | reloj SPI del touch |
+| 21 | T_DIN | MOSI del touch |
+| 1 | T_DO | MISO del touch |
+| 2 | T_CS | selección del touch |
+| 38 | T_IRQ | cableado pero **no se usa**: nunca bajó al tocar; el touch se lee por presión |
+
+No usar para otra cosa: GPIO 0 (arranque), 45 y 46 (strapping), 35–37 (los usa la PSRAM octal).
+
+### Alimentación
+
+| Pin | Va a | Por qué |
+|---|---|---|
+| Módulo `5V` | 5 V del buck | **Obligatorio**: alimenta el panel y el backlight |
+| Módulo `LED_A` | 5 V del buck, **sin resistencia** | Entra a un driver boost del backlight; sin él no prende la luz |
+| Módulo `3.3V` | 3V3 de la S3 | Lógica del módulo. Sin él la lógica recibe ~2.3 V "parásitos" por los pines del bus y salen líneas |
+| Capacitores en el `5V` del módulo, pegados a su conector | 1000 µF electrolítico + 2.2 µF + 0.22 µF cerámicos, a GND | Sin ellos el rizo del buck se ve como **barras blancas que se mueven** |
+| GND | común: S3, módulo, buck y Pi | Sin él el bus lee `0000` y el SSD1963 no contesta |
+| Resistencia **4.7 kΩ entre GPIO0 y 3V3** | en la S3 | Sin ella, al encender desde el buck la S3 arrancaba en **modo descarga** |
+| S3 `5V` | 5 V del buck | Es **solo entrada**: el pad `IN-OUT` de la placa está abierto, el 5 V del USB no sale por ahí |
+
+Los rieles de la protoboard pueden estar **partidos a la mitad**: revisar continuidad con el multímetro, **siempre con todo apagado**.
+
+```text
+LiPo 3S (12.6 V llena) ──► buck 5 V 3 A ──► riel +5 V ─┬─► módulo 5V ──┬── 1000 µF ── GND
+                                                       │               ├── 2.2 µF  ── GND
+                                                       │               └── 0.22 µF ── GND
+                                                       ├─► módulo LED_A (directo, sin resistencia)
+                                                       └─► S3 pin 5V
+
+S3 3V3 ──┬─► módulo 3.3V
+         └── 4.7 kΩ ── GPIO0
+
+GND: buck ── S3 ── módulo ── Pi   (todos juntos)
+```
+
+### Diagrama de cableado
+
+```mermaid
+flowchart LR
+    lipo["LiPo 3S<br/>12.6 V llena"] --> buck["Buck 5 V 3 A"]
+    buck -- "+5 V" --> riel["Riel +5 V<br/>protoboard"]
+    riel --> caps["Capacitores<br/>1000 µF + 2.2 µF + 0.22 µF"]
+    caps --> m5["Módulo: 5V"]
+    riel --> mled["Módulo: LED_A"]
+    riel --> s35["S3: pin 5V"]
+    subgraph s3["ESP32-S3 N16R8"]
+        s35
+        s33["3V3"]
+        gpio0["GPIO0"]
+        bus["GPIO 4-18, 3, 8-14<br/>DB0 a DB15"]
+        ctl["GPIO 39, 40, 41, 42, 48<br/>WR, RS, CS, REST, RD"]
+        tpins["GPIO 47, 21, 1, 2<br/>T_CLK, T_DIN, T_DO, T_CS"]
+        ch343["USB del CH343"]
+    end
+    subgraph modulo["Módulo SSD1963 5 pulgadas"]
+        m5
+        mled
+        m33["3.3V"]
+        ssd["SSD1963<br/>800x480"]
+        xpt["XPT2046<br/>touch"]
+    end
+    s33 --> m33
+    s33 -- "pull-up 4.7 kΩ" --> gpio0
+    bus -- "16 bits paralelo" --> ssd
+    ctl --> ssd
+    tpins -- "SPI" --> xpt
+    ch343 -- "cable USB<br/>/dev/ttyACM0" --> pi["Raspberry Pi 5"]
+    gnd["GND común<br/>buck, S3, módulo, Pi"]
+```
+
+## Cómo está armado el firmware
+
+| Archivo | Qué es |
+|---|---|
+| `platformio.ini` | Placa N16R8, Arduino de pioarduino, configuración de LVGL por flags, librerías |
+| `include/pantalla.h` | Pines, bus de 16 bits a 10 MHz, panel en modo 18 bits, touch sin IRQ (clase `Pantalla` de LovyanGFX) |
+| `include/estado.h` | `EstadoSistema estado`: todo lo que muestra la pantalla |
+| `include/ui.h` | Funciones de la UI y los botones (`Boton`) |
+| `src/main.cpp` | `setup()` / `loop()`: espera al SSD1963, calibra el touch, arranca LVGL; flags de compilación |
+| `src/ui.cpp` | El dashboard en LVGL (encabezado, Estado, Video). Umbrales de TDS arriba del archivo |
+| `src/enlace_pi.cpp` | Protocolo JSON con la Pi |
+| `src/simulacion.cpp` | Sensores falsos del robot (ciclo de 60 s) |
+| `referencia_espidf/` | Primera versión en ESP-IDF y **todo lo que se aprendió del hardware** |
+
+```mermaid
+flowchart TB
+    main["main.cpp<br/>setup y loop"]
+    pant["pantalla.h<br/>clase Pantalla, LovyanGFX<br/>bus 16 bits + XPT2046"]
+    esperar["esperar_pantalla<br/>lee el ID hasta 01 57 61"]
+    cal["calibrar_touch<br/>guardado en NVS con Preferences"]
+    ui["ui.cpp<br/>LVGL 9: encabezado,<br/>pantallas Estado y Video"]
+    sim["simulacion.cpp<br/>cada 250 ms"]
+    enl["enlace_pi.cpp<br/>JSON por Serial a 115200"]
+    est[("estado.h<br/>EstadoSistema estado")]
+    pi["Raspberry Pi<br/>receptor.py"]
+
+    main --> esperar
+    main --> pant
+    main --> cal
+    main --> ui
+    main -- "si USAR_SIMULACION" --> sim
+    main --> enl
+    sim -- "sensores del robot" --> est
+    enl -- "estado de la Pi" --> est
+    est -- "timer de 250 ms" --> ui
+    ui -- "flush_cb y touch_cb" --> pant
+    ui -- "ui_boton_presionado" --> main
+    main -- "enlace_pi_boton" --> enl
+    enl <-->|"USB CH343"| pi
+```
+
+Qué pasa al encender:
+
+```mermaid
+sequenceDiagram
+    participant S3 as ESP32-S3
+    participant LCD as SSD1963
+    participant NVS as Flash NVS
+    participant PI as Pi
+    S3->>LCD: reset y comando 0xA1, leer ID
+    LCD-->>S3: 01 57 61, si no, reintenta cada 200 ms hasta 10 s
+    S3->>LCD: lcd.init, rotación, pantalla negra
+    S3->>NVS: hay calibración para esta rotación
+    alt no hay o hay un dedo en la pantalla
+        S3->>LCD: pantalla de calibración, 4 flechas
+        S3->>NVS: guarda touch_cal y touch_rot
+    end
+    S3->>S3: ui_iniciar, LVGL con 2 buffers de 800x48
+    loop cada 5 ms
+        S3->>S3: simulación cada 250 ms, lv_timer_handler
+        S3->>PI: t=tel cada 500 ms
+        PI-->>S3: t=pi cada 1 s
+    end
+```
+
+La espera del ID existe porque, si todo prende a la vez, la S3 arranca antes de que el módulo se estabilice (capacitores cargando) y la inicialización se pierde: pantalla blanca.
+
+## Protocolo con la Pi
+
+Una línea de JSON por mensaje, a **115200** baudios, por el CH343 (`Serial` = UART0). Los mensajes de diagnóstico (`Serial.println` normales) no empiezan con `{` y la Pi solo los muestra en su log.
+
+| Dirección | Tipo | Cada | Ejemplo |
+|---|---|---|---|
+| S3 → Pi | `tel` telemetría | 500 ms | `{"t":"tel","seq":123,"boya":1,"dist":12.34,"vel":0.31,"rumbo":245.0,"tds":350,"alarma":0,"rssi":-62,"perd":0.3}` |
+| S3 → Pi | `cmd` botón | al tocar | `{"t":"cmd","boton":"captura","activo":0}` |
+| Pi → S3 | `pi` estado y heartbeat | 1 s | `{"t":"pi","gopro":1,"coral":1,"inet":1,"tailscale":1,"fps":14.5,"temp":55.2,"det":0,"fugas":2,"fuga_m":7.3}` |
+
+| Campo | Mensaje | Significado |
+|---|---|---|
+| `seq` | tel | número de paquete de la boya |
+| `boya` | tel | 1 = llegan datos de la boya |
+| `dist` | tel | distancia recorrida (m) |
+| `vel` | tel | velocidad (m/s) |
+| `rumbo` | tel | brújula en grados: 0 = N, 90 = E |
+| `tds` | tel | sólidos disueltos (ppm) |
+| `alarma` | tel | 1 si TDS > 900 |
+| `rssi`, `perd` | tel | señal de la boya (dBm) y paquetes perdidos (%) |
+| `boton` | cmd | `estado`, `captura` (= Marcar fuga), `deteccion`, `luz`, `detener` |
+| `activo` | cmd | 1/0 para el botón de encendido/apagado (Detección) |
+| `gopro`, `coral`, `inet`, `tailscale` | pi | 1/0 de cada cosa en la Pi |
+| `fps`, `det` | pi | cuadros por segundo del video y detecciones en el cuadro actual |
+| `temp` | pi | temperatura del CPU de la Pi (°C) |
+| `fugas`, `fuga_m` | pi | fugas de esta corrida y distancia de la última (-1 = ninguna) |
+
+Si no llega un `t=pi` en **2.5 s**, la pantalla marca **PI SIN ENLACE**. Para probar sin Pi: abrir un monitor serial y pegar un mensaje `t=pi` a mano.
+
+## Pantallas
+
+El **encabezado** se ve siempre: logo DUCTOBOT, pestañas **ESTADO** / **VIDEO**, LEDs **PI** y **BOYA** (verde = enlace bien) y un reloj con el tiempo desde que arrancó. Debajo aparece una franja roja si falta la Pi o la boya. Un círculo amarillo sigue al dedo mientras se toca (sirve para ver si la calibración es buena).
+
+| Pantalla | Qué muestra |
+|---|---|
+| **Estado** | Tarjeta **SENSORES**: brújula con aguja, rumbo («245° SO»), distancia, velocidad, TDS en color (verde < 600, ámbar 600–900, rojo > 900), caja de alarma y la señal de la boya. Tarjeta **RASPBERRY PI 5**: chips GoPro, Coral, Internet, Tailscale, FPS de inferencia, detecciones y barra de temperatura del CPU. Abajo, **TDS A LO LARGO DE LA TUBERÍA**: un punto cada 10 cm, el eje X crece de 10 en 10 m y se borra al empezar otra corrida; junto a ella, cuántas fugas van y a qué metro fue la última |
+| **Video** | Ventana de 480×270 (por ahora un marcador: el video real se ve en la web) con un recuadro de detección de ejemplo. Botones: **Estado** (regresa), **Marcar fuga** (la Pi registra una fuga manual con foto), **Detección ON/OFF**, **Luz** y **Detener** (estos tres solo se registran como eventos en la Pi por ahora) |
+
+## Touch y calibración
+
+- **Primera vez:** pide calibrar. Tocar **la punta** de cada una de las 4 flechas, con la uña o un stylus. Queda guardado en la flash (NVS, clave `touch_cal`).
+- **Recalibrar:** mantener presionado el **reloj** (arriba a la derecha) 3 s, o tener el dedo en la pantalla al encender o al presionar RST (pide soltar primero).
+- **Rotación:** al cambiar `PANTALLA_ROTACION` se recalibra solo (la calibración se guarda junto con su rotación).
+- Si el círculo amarillo no cae bajo el dedo, recalibrar con más cuidado.
 
 ## Compilar y subir
 
-Por el USB del **CH343** (no el USB nativo):
+**Desde la laptop** (PlatformIO en VS Code o en terminal), siempre por el puerto del **CH343**:
 
+```bash
+cd reto/esp32-s3
+pio run -t upload --upload-port COMxx     # Windows (ver el COM en el Administrador de dispositivos)
+pio device monitor -p COMxx               # logs a 115200
 ```
-pio run -t upload --upload-port COMxx
-pio device monitor -p COMxx
+
+**Desde la Pi** (la S3 conectada a la Pi por el CH343), lo normal en el laboratorio:
+
+```bash
+cd ~/Proyecto_IOT && git pull
+reto/rasp/flashear.sh
 ```
 
-## Uso
+`flashear.sh` detiene el receptor (dos programas no pueden abrir el mismo puerto), compila, sube y vuelve a prender el receptor. La primera vez instala PlatformIO en `reto/pio-venv/` y tarda varios minutos.
 
-- **Primera vez:** pide calibrar el touch (tocar la punta de 4 flechas). Queda guardado.
-- **Recalibrar:** mantener presionado el reloj (arriba a la derecha) 3 s, o tener el dedo en la pantalla al encender.
-- **Rotación:** `PANTALLA_ROTACION` en `pantalla.h` (0 o 2). Al cambiarla, el touch se recalibra solo.
-- El touch es **resistivo**: funciona por presión (uña o stylus).
+**Ver que funcionó:** en el monitor serial salen `pantalla: SSD1963 listo`, `touch: calibracion cargada` y `dashboard listo`, y luego `vivo t=...` cada 10 s.
+
+## Opciones de compilación
+
+| Opción | Dónde | Valores |
+|---|---|---|
+| `USAR_SIMULACION` | `src/main.cpp` | `1` = sensores del robot falsos; `0` = solo lo que llegue de verdad (cuando exista la boya) |
+| `PRUEBA_TOUCH` | `src/main.cpp` | `1` = al arrancar, 20 s imprimiendo lecturas crudas del touch y el estado de T_IRQ, con un punto rojo donde se toca |
+| `PANTALLA_ROTACION` | `include/pantalla.h` | `0` = horizontal (por defecto); `2` = girada 180° |
+| `freq_write` | `include/pantalla.h` | 10 MHz, estable en protoboard; subir con cuidado |
+| Umbrales de TDS | `src/ui.cpp` | `TDS_REGULAR 600`, `TDS_MALO 900`, `TDS_MAX_GRAFICA 1200` |
+
+Para conectar datos reales: llenar `estado` desde la boya y poner `USAR_SIMULACION 0`.
+
+## Problemas comunes
+
+| Síntoma | Revisar |
+|---|---|
+| Pantalla blanca | El SSD1963 no contestó. En el log: `el SSD1963 no contesta`. Revisar 3.3 V del módulo, GND común, cables del bus y RD (GPIO48) |
+| Log: `el SSD1963 no contesta` / ID en `0000` | GND común entre S3, módulo y buck; RD conectado; continuidad de los rieles (con todo apagado) |
+| Barras blancas que se mueven | Faltan o están lejos los capacitores del `5V` del módulo (1000 µF + 2.2 µF + 0.22 µF pegados al conector) |
+| Líneas o colores raros | Falta el pin `3.3V` del módulo; o batería baja (menos de ~10.5 V) |
+| Estática en movimiento | Panel en modo de 24 bits: debe ser 18 bits (`data_width = 0x08` en `pantalla.h`) |
+| Rojo y azul cambiados | `cfg.rgb_order` en `pantalla.h` |
+| No arranca desde el buck; en el log `boot:0x0` / modo descarga | Falta la resistencia de 4.7 kΩ entre GPIO0 y 3V3 |
+| Se reinicia cada vez que la Pi abre el puerto | El programa que abre el puerto debe apagar DTR y RTS (el receptor ya lo hace) |
+| Backlight apagado | `LED_A` al 5 V |
+| El touch no responde | Es resistivo: presionar con la uña; quitar la película de fábrica; probar `PRUEBA_TOUCH 1` |
+| El touch toca en otro lugar | Recalibrar (reloj 3 s); tocar exactamente la punta de cada flecha |
+| La Pi no encuentra la S3 | Cable al puerto CH343, no al nativo; `ls /dev/ttyACM*` en la Pi |
+| Pantallazo azul en la laptop | Se conectó el USB nativo. No hacerlo |
+| LED RGB de la placa parpadea | Normal: GPIO48 es RD de la pantalla y también el LED |
+
+## Mini glosario
+
+- **SSD1963:** el chip controlador dentro del módulo de pantalla; guarda la imagen y la manda al panel.
+- **Bus paralelo 8080 de 16 bits:** 16 cables de datos más WR/RS/CS/RD; cada pulso de WR escribe un pixel completo.
+- **RGB565:** color en 16 bits: 5 de rojo, 6 de verde, 5 de azul.
+- **XPT2046:** el chip del touch resistivo; mide dónde y con cuánta presión se toca.
+- **LovyanGFX:** librería de Arduino que maneja la pantalla y el touch.
+- **LVGL:** librería para interfaces gráficas (pestañas, botones, gráficas) en microcontroladores.
+- **NVS / Preferences:** pedacito de la flash donde se guardan datos que sobreviven al apagado (la calibración del touch).
+- **PSRAM:** memoria RAM extra (8 MB) de la placa N16R8.
+- **Modo descarga:** modo en el que la S3 espera un programa nuevo en vez de correr el suyo; se activa si GPIO0 está en bajo al arrancar.
+- **Pull-up:** resistencia a 3V3 que deja un pin en alto cuando nadie lo maneja.
+- **Buck:** convertidor que baja el voltaje de la batería a 5 V con poco desperdicio.

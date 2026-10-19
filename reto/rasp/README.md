@@ -1,82 +1,330 @@
-# Raspberry Pi 5: servidor de Ductobot
+# rasp/ — Raspberry Pi 5: servidor de Ductobot
 
-Recibe la telemetría del robot desde la tablet (ESP32-S3), la guarda en **InfluxDB y MySQL** al mismo tiempo y la muestra en **Grafana** y en un **dashboard web propio** (`web/`, puerto 8088). También flashea la S3. Basado en el `localDashboard` de [TelemetryStack](https://github.com/luisxavierxd/TelemetryStack) y en el enlace serial de ELYOS_ADC.
+**Propósito:** recibir la telemetría del robot desde la tablet (ESP32-S3), guardarla en **InfluxDB y MySQL** al mismo tiempo, recibir el video de la **GoPro**, registrar las **fugas** y publicar **Grafana** y el **dashboard web** para todo el equipo por Tailscale. También compila y flashea la S3.
 
+**Estado:** instalado y funcionando en `pi5-iot`. Receptor, bases, Grafana, web, video de la GoPro, registro de fugas y publicación HTTPS listos. Falta el modelo del detector de fugas (`modelos/`).
+
+| | |
+|---|---|
+| Entradas | S3 por USB (CH343, `/dev/ttyACM0`, JSON por línea); GoPro HERO4 por un segundo adaptador Wi-Fi; Coral USB; botón Marcar fuga de la web |
+| Salidas | InfluxDB (bucket `ductobot`) y MySQL (base `ductobot`); Grafana; web; video MJPEG; fotos de fugas en `video/fotos/`; estado de la Pi a la S3 cada 1 s |
+| Depende de | Raspberry Pi 5 con Ubuntu 24.04, Docker con `docker compose`, Python 3 con `venv`, ffmpeg, NetworkManager (`nmcli`), Tailscale |
+
+Basado en el `localDashboard` de [TelemetryStack](https://github.com/luisxavierxd/TelemetryStack) (bases, Grafana, web) y en el enlace serial de ELYOS_ADC (reconexión del puerto).
+
+## En palabras simples
+
+La Pi es la "computadora central" del proyecto. En ella corren dos tipos de programas:
+
+- **Servicios de systemd** (programas normales de Linux que arrancan solos al prender la Pi):
+  - `ductobot-receptor` lee lo que manda la tablet por el cable USB, lo guarda en las dos bases y le contesta a la tablet con el estado de la Pi. Corre fuera de Docker porque usa el puerto USB y hay que poder detenerlo para flashear la S3.
+  - `ductobot-video` se conecta a la GoPro, recibe su video, lo pasa por el detector del Coral y lo sirve como video para el navegador.
+- **Contenedores de Docker** (cada uno es una "caja" con un programa ya instalado y configurado; se prenden todos con `docker compose up -d`): InfluxDB, MySQL, Grafana, Adminer y la web.
+
+La Pi tiene **dos Wi-Fi**: la integrada (`wlan0`) se conecta a la red de la casa para tener internet y Tailscale, y un **adaptador USB** se conecta a la Wi-Fi propia de la GoPro. Así la cámara y el internet funcionan al mismo tiempo.
+
+**Tailscale** hace que las laptops y celulares del equipo vean a la Pi como si estuvieran en la misma red, desde cualquier lugar, y `tailscale serve` publica la web y Grafana con HTTPS solo dentro de esa red.
+
+## Arquitectura
+
+```mermaid
+flowchart LR
+    subgraph usb["Dispositivos USB"]
+        ch343["S3 por el CH343<br/>/dev/ttyACM0"]
+        coral["Coral USB Edge TPU<br/>1a6e:089a"]
+        wifi2["Adaptador Wi-Fi USB<br/>wlx14d64da99daa"]
+    end
+    subgraph host["Ubuntu 24.04, pi5-iot"]
+        subgraph sysd["systemd"]
+            rx["ductobot-receptor<br/>receptor/receptor.py"]
+            vid["ductobot-video<br/>video/video.py :8090"]
+            tsd["tailscaled<br/>serve :443 y :8443"]
+        end
+        subgraph dock["Docker compose: ductobot"]
+            influx[("ductobot-influx<br/>8087 a 8086")]
+            mysql[("ductobot-mysql<br/>3306")]
+            graf["ductobot-grafana<br/>3001 a 3000"]
+            adm["ductobot-adminer<br/>8081 a 8080"]
+            web["ductobot-web, Caddy<br/>8088 a 80"]
+        end
+        wlan0["wlan0<br/>red de la casa, internet"]
+        eth0["eth0<br/>link-local, cable directo a laptop"]
+    end
+    gopro["GoPro HERO4<br/>10.5.5.9"]
+    nav["Navegadores en la tailnet"]
+
+    ch343 <-->|"JSON t=tel, t=cmd y t=pi"| rx
+    gopro -- "Wi-Fi ductobot-gopro<br/>la Pi es 10.5.5.100" --> wifi2
+    wifi2 -- "MPEG-TS por UDP 8554" --> vid
+    vid --> coral
+    rx -- "GET /estado<br/>POST /captura" --> vid
+    rx --> influx
+    rx --> mysql
+    influx --> graf
+    mysql --> graf
+    mysql --> adm
+    web -- "POST /api/v2/query" --> influx
+    web -- "/video/ a host.docker.internal:8090" --> vid
+    tsd -- "https :443" --> web
+    tsd -- "https :8443" --> graf
+    wlan0 --- tsd
+    tsd --> nav
 ```
-Robot ──ESP-NOW──► boya ──► S3 (tablet) ──USB CH343, JSON──► receptor.py ──► InfluxDB :8087 ──► Grafana :3001
-                                ▲                                 │      └──► MySQL    :3306 ──► Grafana / Adminer :8081
-                                └──── estado de la Pi cada 1 s ───┘
-```
+
+| Qué | Tipo | Puerto en la Pi | Notas |
+|---|---|---|---|
+| `ductobot-receptor` | systemd | — | `journalctl -u ductobot-receptor -f` |
+| `ductobot-video` | systemd | 8090 | `journalctl -u ductobot-video -f` |
+| `ductobot-influx` | Docker, `influxdb:2.7` | 8087 | bucket `ductobot`, org `INFLUX_ORG` |
+| `ductobot-mysql` | Docker, `mysql:8.4` | 3306 | base `ductobot`, horas en UTC |
+| `ductobot-grafana` | Docker, `grafana/grafana:11.4.0` | 3001 | dos dashboards: Ductobot (InfluxDB) y Ductobot (MySQL) |
+| `ductobot-adminer` | Docker, `adminer:4.8.1` | 8081 | servidor `mysql` |
+| `ductobot-web` | Docker, se construye de `web/` | 8088 | ver [`web/README.md`](web/README.md) |
+| `tailscale serve` | Tailscale | 443 → 8088, 8443 → 3001 | solo la tailnet |
+
+### Red
+
+| Interfaz | Conecta a | Para qué |
+|---|---|---|
+| `wlan0` (Wi-Fi integrada) | red de la casa / laboratorio | internet y Tailscale |
+| `wlx14d64da99daa` (adaptador USB) | Wi-Fi de la GoPro `ductobot-gopro` | video. Conexión de NetworkManager `gopro` con `never-default`: no se vuelve la ruta a internet |
+| `eth0` | cable directo a una laptop | respaldo con dirección link-local (169.254.x.x) si no hay Wi-Fi |
+| Tailscale | tailnet IOT | `pi5-iot.taila98768.ts.net`, IP `100.99.190.38` |
 
 ## Archivos
 
 | Archivo | Qué es |
 |---|---|
 | `docker-compose.yml` | InfluxDB, MySQL, Grafana, Adminer y la web |
-| `web/` | Dashboard web de Ductobot (React + Caddy, puerto 8088); ver `web/README.md` |
-| `.env.example` | Contraseñas y opciones; se copia a `.env` (no se sube al repo) |
-| `receptor/receptor.py` | Lee la S3, escribe en las dos bases y le manda el estado de la Pi |
-| `receptor/escritores.py` | Escritura a Influx y MySQL; si una base se cae, guarda en memoria y reintenta |
-| `receptor/reconexion.py` | Puerto serie que se reabre solo (de ELYOS_ADC) |
-| `receptor/estado_pi.py` | Temperatura, internet, Tailscale y Coral de la Pi; estado de la cámara |
-| `video/video.py` | Video de la GoPro (MJPEG en :8090) y detector de fugas en el Coral |
-| `video/conectar_gopro.sh` | Conecta la Pi a la Wi-Fi de la GoPro por el adaptador USB |
-| `modelos/` | Modelo del detector (no viene en el repo; ver `modelos/README.md`) |
-| `mysql/init/02_fugas.sql` | Tabla `fugas` (distancia, origen, confianza, TDS, foto) |
-| `mysql/init/01_esquema.sql` | Tablas `telemetria`, `estado_pi`, `eventos` y vistas `resumen_corridas`, `tds_por_metro` |
-| `grafana/provisioning/` | Las dos fuentes de datos y dos dashboards iguales: uno con Influx y otro con MySQL |
-| `instalar.sh` | Instala todo (Docker + servicios del receptor y del video) |
-| `publicar_tailscale.sh` | Publica la web y Grafana por HTTPS en la tailnet (`tailscale serve`) |
+| `.env.example` | Plantilla de contraseñas y opciones; se copia a `.env` (no se sube al repo) |
+| `instalar.sh` | Instala todo: venvs, ffmpeg, Wi-Fi de la GoPro, Docker, servicios, Tailscale. Se puede repetir |
 | `flashear.sh` | Compila y flashea la S3 desde la Pi |
+| `publicar_tailscale.sh` | Publica la web y Grafana por HTTPS en la tailnet |
+| `ductobot-receptor.service`, `ductobot-video.service` | Plantillas de systemd (`instalar.sh` pone usuario y ruta) |
+| `receptor/receptor.py` | Lee la S3, escribe en las dos bases, reglas de fugas, manda el estado de la Pi |
+| `receptor/escritores.py` | Escritura a Influx y MySQL con búfer en memoria si una base se cae |
+| `receptor/reconexion.py` | Puerto serie que se reabre solo (de ELYOS_ADC) |
+| `receptor/estado_pi.py` | Temperatura, internet, Tailscale, Coral y estado de la cámara |
+| `video/` | Video de la GoPro y detector; ver [`video/README.md`](video/README.md) |
+| `modelos/` | Modelo del detector (no viene en el repo); ver [`modelos/README.md`](modelos/README.md) |
+| `mysql/init/01_esquema.sql` | Tablas `telemetria`, `estado_pi`, `eventos`; vistas `resumen_corridas`, `tds_por_metro` |
+| `mysql/init/02_fugas.sql` | Tabla `fugas` |
+| `grafana/provisioning/` | Fuentes de datos (InfluxDB y MySQL) y los dos dashboards |
+| `web/` | Dashboard web propio (React + Caddy) |
+
+## El receptor
+
+```mermaid
+flowchart TB
+    inicio["Arranque<br/>lee ../.env, corrida = fecha y hora"] --> abrir["Abrir el CH343<br/>busca USB 1a86, DTR y RTS apagados"]
+    abrir -- "falla" --> espera["Reintenta: 0.5 s, 1 s, 2 s... hasta 5 s"]
+    espera --> abrir
+    abrir -- "abierto" --> leer["Leer líneas"]
+    leer --> tipo{"¿Es JSON?"}
+    tipo -- "no" --> logs3["Solo al log<br/>con prefijo s3"]
+    tipo -- "t=tel" --> tel["Escribe telemetria<br/>en Influx y MySQL"]
+    tel --> regla{"¿TDS arriba de 900<br/>y no estaba en zona?"}
+    regla -- "sí" --> fuga["registrar_fuga tds"]
+    tipo -- "t=cmd" --> cmd["Escribe eventos"]
+    cmd -- "boton captura" --> fugam["registrar_fuga manual"]
+    leer --> cada1["Cada 1 s"]
+    cada1 --> est["Lee estado de la Pi y GET /estado del video"]
+    est -- "evento nuevo" --> fugac["registrar_fuga camara o manual web"]
+    est --> manda["Manda t=pi a la S3<br/>con fugas y fuga_m"]
+    est --> guarda["Escribe estado_pi"]
+    est --> reint["Reintenta lo pendiente en las bases"]
+```
+
+- **Puerto:** busca solo el CH343 (USB `1a86:xxxx`) o usa `PUERTO` de `.env`. Lo abre con **DTR y RTS apagados**: si no, el auto-reset del CH343 reinicia la S3 (o la deja en modo descarga) cada vez que se abre.
+- **Reconexión:** si se desconecta el USB, sigue vivo y reintenta con espera creciente (0.5 s a 5 s). Cada 30 s escribe en el log que está esperando a la S3.
+- **Base caída:** cada escritor guarda hasta **1000** puntos en memoria y reintenta cada **5 s**; al volver escribe todo lo pendiente. El receptor nunca se detiene por una base.
+- **Corrida:** cada arranque del receptor es una corrida nueva (`--corrida` para ponerle nombre). Reiniciar el servicio = corrida nueva.
+- **Fugas:**
+
+| Regla | Valor |
+|---|---|
+| Fuga por TDS | al pasar de **900 ppm** (`TDS_FUGA`); se rearma al bajar de **850 ppm** (`TDS_SALIDA`). Solo si la boya está bien |
+| Fuga por cámara | evento del servicio de video (confianza de 0.5 o más, máximo uno cada 3 s); dentro de **0.3 m** (`MISMA_FUGA_M`) de la anterior por cámara cuenta como la misma |
+| Fuga manual | botón **Marcar fuga** de la tablet (`t=cmd`, `boton=captura`) o de la web (evento del servicio de video) |
+| Eventos viejos | los eventos de video de antes de arrancar el receptor se ignoran |
+| Foto | el receptor pide `POST /captura?interno=1` al servicio de video; sin video, la fuga se registra sin foto |
+
+## Modelo de datos
+
+### InfluxDB (bucket `ductobot`)
+
+Todos los puntos llevan los tags `corrida` y `equipo=ductobot`. Los campos que no llegan no se escriben.
+
+| Measurement | Tags extra | Campos | Cada |
+|---|---|---|---|
+| `telemetria` | — | `seq`, `boya_ok`, `distancia_m`, `velocidad_ms`, `rumbo_deg`, `tds_ppm`, `alarma`, `rssi_dbm`, `perdidas_pct` | 500 ms |
+| `estado_pi` | — | `temp_cpu`, `internet`, `tailscale`, `gopro`, `coral`, `fps_inferencia`, `detecciones` | 1 s |
+| `eventos` | `boton` | `activo` | al tocar un botón |
+| `fugas` | `origen` (`camara` \| `tds` \| `manual`) | `distancia_m`, `confianza`, `tds_ppm`, `foto` | al registrar una fuga |
+
+### MySQL (base `ductobot`)
+
+Mismos datos en tablas, con la columna `corrida`. Las horas (`ts`, `DATETIME(3)`) están en **UTC**. `mysql/init/` corre solo la primera vez (volumen vacío); la tabla `fugas` además la crea el receptor si falta.
+
+```mermaid
+erDiagram
+    corrida ||--o{ telemetria : "tiene"
+    corrida ||--o{ estado_pi : "tiene"
+    corrida ||--o{ eventos : "tiene"
+    corrida ||--o{ fugas : "tiene"
+    corrida {
+        varchar corrida "no es tabla: fecha y hora del arranque del receptor"
+    }
+    telemetria {
+        bigint id PK
+        datetime ts
+        varchar corrida
+        int seq
+        tinyint boya_ok
+        float distancia_m
+        float velocidad_ms
+        float rumbo_deg
+        float tds_ppm
+        tinyint alarma
+        smallint rssi_dbm
+        float perdidas_pct
+    }
+    estado_pi {
+        bigint id PK
+        datetime ts
+        varchar corrida
+        float temp_cpu
+        tinyint internet
+        tinyint tailscale
+        tinyint gopro
+        tinyint coral
+        float fps_inferencia
+        int detecciones
+    }
+    eventos {
+        bigint id PK
+        datetime ts
+        varchar corrida
+        varchar boton
+        tinyint activo
+    }
+    fugas {
+        bigint id PK
+        datetime ts
+        varchar corrida
+        varchar origen "camara, tds o manual"
+        float distancia_m
+        float confianza "0 a 1"
+        float tds_ppm
+        varchar foto "archivo en video/fotos/"
+    }
+```
+
+| Vista | Qué da |
+|---|---|
+| `resumen_corridas` | Por corrida: inicio, fin, distancia máxima, TDS promedio y máximo, muestras en alarma, total de muestras |
+| `tds_por_metro` | Por corrida y metro de tubería (`FLOOR(distancia_m)`): TDS promedio y máximo, solo con la boya bien |
+
+### Consultas útiles
+
+En Adminer (`http://<pi>:8081`) o con `docker exec -it ductobot-mysql mysql -u ductobot -p ductobot`:
+
+```sql
+-- Corridas, de la más nueva a la más vieja
+SELECT * FROM resumen_corridas ORDER BY inicio DESC;
+
+-- Perfil de TDS de una corrida
+SELECT * FROM tds_por_metro WHERE corrida = '20261018-170000' ORDER BY metro;
+
+-- Últimas muestras con TDS alto
+SELECT ts, distancia_m, tds_ppm FROM telemetria WHERE tds_ppm > 900 ORDER BY ts DESC LIMIT 20;
+
+-- Fugas de la última corrida, en orden por metro
+SELECT ts, origen, ROUND(distancia_m, 2) AS metro, confianza, tds_ppm, foto
+FROM fugas
+WHERE corrida = (SELECT MAX(corrida) FROM fugas)
+ORDER BY distancia_m;
+
+-- Cuántas fugas de cada origen por corrida
+SELECT corrida, origen, COUNT(*) AS fugas FROM fugas GROUP BY corrida, origen ORDER BY corrida DESC;
+
+-- Temperatura máxima de la Pi por corrida
+SELECT corrida, MAX(temp_cpu) AS temp_max FROM estado_pi GROUP BY corrida;
+```
+
+Las fotos se ven en `http://<pi>:8090/fotos/<foto>` (o en la web, panel Fugas).
 
 ## Instalar
 
-Requisitos: Docker con `docker compose`, Python 3 con `venv` y el repo clonado en la Pi (llave de solo lectura, ver abajo).
+Requisitos: Docker con `docker compose`, Python 3 con `venv`, Tailscale con sesión iniciada y el repo clonado (con la deploy key, ver abajo).
 
 ```bash
 git clone git@github.com:luisxavierxd/Proyecto_IOT.git ~/Proyecto_IOT
 cd ~/Proyecto_IOT/reto/rasp
-./instalar.sh        # la primera vez crea .env y se detiene: cambiar contraseñas
+./instalar.sh        # la primera vez crea .env y se detiene
+nano .env            # poner contraseñas propias (y GOPRO_PASSWORD)
 ./instalar.sh
 ```
 
-Queda corriendo solo al prender la Pi. Log del receptor: `journalctl -u ductobot-receptor -f`.
+Qué hace `instalar.sh`, en orden:
 
-| Qué | Dirección |
+1. Crea `.env` si no existe (y se detiene).
+2. Agrega al usuario al grupo `dialout` (para abrir el puerto de la S3 sin sudo; hace falta cerrar sesión una vez).
+3. Crea el venv del receptor e instala `pyserial`, `influxdb-client` y `PyMySQL`.
+4. Instala ffmpeg, crea el venv del video (Pillow, numpy, ai-edge-litert) y configura la Wi-Fi de la GoPro.
+5. `docker compose up -d --build`.
+6. Instala y prende los servicios `ductobot-receptor` y `ductobot-video`.
+7. Corre `publicar_tailscale.sh`.
+
+Queda todo corriendo solo al prender la Pi.
+
+**Ver que funcionó:** `docker compose ps` muestra los 5 contenedores `Up`; `systemctl status ductobot-receptor ductobot-video` en `active (running)`; el log del receptor dice `S3 conectada en /dev/ttyACM0`.
+
+### Variables de `.env`
+
+| Variable | Uso |
 |---|---|
-| Dashboard web | `http://<pi>:8088` |
-| Grafana | `http://<pi>:3001` |
-| InfluxDB | `http://<pi>:8087` |
-| Adminer (MySQL) | `http://<pi>:8081` |
+| `INFLUX_TOKEN`, `INFLUX_PASSWORD`, `INFLUX_ORG`, `INFLUX_BUCKET`, `INFLUX_URL` | InfluxDB (se fijan en el primer arranque del contenedor) |
+| `MYSQL_ROOT_PASSWORD`, `MYSQL_USER`, `MYSQL_PASSWORD`, `MYSQL_HOST`, `MYSQL_PORT` | MySQL |
+| `GF_PASSWORD` | usuario `admin` de Grafana |
+| `INFLUX_READ_TOKEN` | token de solo lectura para la web (vacío = usa `INFLUX_TOKEN`) |
+| `GRAFANA_URL` | destino de «Abrir en Grafana» (lo llena `publicar_tailscale.sh`) |
+| `GOPRO_SSID`, `GOPRO_PASSWORD`, `GOPRO_IFACE` | Wi-Fi de la GoPro y adaptador (vacío = el primero que no sea `wlan0`) |
+| `USAR_INFLUX`, `USAR_MYSQL` | 1/0 para usar o no cada base |
+| `PUERTO`, `BAUDIOS` | puerto de la S3 (vacío = buscar el CH343) y velocidad (115200) |
 
-Si cambia la web: `docker compose up -d --build web`.
-
-**Para toda la tailnet (HTTPS):** `./publicar_tailscale.sh` (lo corre `instalar.sh`) publica la web en `https://<pi>.<tailnet>.ts.net` y Grafana en `:8443` con `tailscale serve`, igual que en ELYOS_ADC. Requisito, una vez: el dueño de la tailnet habilita **Serve / HTTPS Certificates** en la consola de Tailscale. En la Pi de Ductobot: **https://pi5-iot.taila98768.ts.net**.
-
-## Video y fugas
-
-La GoPro Hero 4 se conecta a la Pi por un **segundo adaptador Wi-Fi** (USB); `wlan0` se queda con internet. `video/video.py` (servicio `ductobot-video`) le pide la vista previa (432×240), la decodifica con ffmpeg, la pasa por el detector del Coral si hay modelo y la sirve como MJPEG en `:8090` (la web la muestra a través de su Caddy en `/video/`).
-
-Cada **fuga** queda en InfluxDB (`fugas`) y MySQL (tabla `fugas`) con la **distancia del robot** en ese momento, la hora y una foto (`video/fotos/`). Se registra por:
-
-| Origen | Cuándo |
-|---|---|
-| `camara` | el detector ve una fuga (necesita modelo, ver `modelos/README.md`) |
-| `tds` | el TDS pasa de 900 ppm (la siguiente, hasta que baje de 850 y vuelva a subir) |
-| `manual` | botón **Marcar fuga** de la tablet o de la web |
-
-La tablet muestra cuántas fugas van y a qué distancia está la última.
-
-GoPro: red y clave en `.env` (`GOPRO_SSID`, `GOPRO_PASSWORD`). Con una Hero 4 recién reseteada, ver las instrucciones en `video/conectar_gopro.sh`. En la cámara: **Wireless → GoPro App**.
+`.env` **nunca** se sube al repo. Las contraseñas no van en ningún README.
 
 ## Flashear la S3 desde la Pi
 
 ```bash
 cd ~/Proyecto_IOT && git pull
-reto/rasp/flashear.sh
+reto/rasp/flashear.sh                     # flashea ../esp32-s3
+reto/rasp/flashear.sh ruta/otro/proyecto  # otro proyecto de PlatformIO
+PUERTO=/dev/ttyACM0 reto/rasp/flashear.sh # puerto a mano
 ```
 
-Detiene el receptor, compila `../esp32-s3` y lo sube por el CH343, y vuelve a prender el receptor. La primera vez instala PlatformIO en `reto/pio-venv/` (ignorado por git).
+Detiene el receptor, compila y sube por el CH343, y lo vuelve a prender al terminar (aunque falle). La primera vez instala PlatformIO en `reto/pio-venv/` (ignorado por git) y descarga el compilador.
+
+## Publicar en Tailscale
+
+```bash
+./publicar_tailscale.sh
+```
+
+- `https://pi5-iot.taila98768.ts.net` → web (`:8088`)
+- `https://pi5-iot.taila98768.ts.net:8443` → Grafana (`:3001`)
+
+Solo la tailnet, no es público (eso sería Funnel). La configuración sobrevive a reinicios. Requisito, una vez: el dueño de la tailnet habilita **Serve / HTTPS Certificates** en la consola de Tailscale. Ver lo publicado: `sudo tailscale serve status`.
+
+## GoPro
+
+Resumen (detalle en [`video/README.md`](video/README.md)):
+
+1. La cámara (HERO4 Black, firmware HD4.02.05) tiene su Wi-Fi renombrada a `ductobot-gopro`; la clave está en `.env` (`GOPRO_PASSWORD`).
+2. En la cámara: **Wireless → GoPro App** (no "Pair" ni "RC").
+3. `bash video/conectar_gopro.sh` crea la conexión `gopro` en el adaptador USB (lo hace `instalar.sh`). Se conecta sola cuando la cámara prende su Wi-Fi.
+4. `nmcli con show --active` debe mostrar `gopro` en `wlx14d64da99daa`, y `ping 10.5.5.9` contestar.
 
 ## Acceso de la Pi al repo
 
@@ -87,32 +335,48 @@ Host github.com
     IdentityFile ~/.ssh/id_ed25519_repo
 ```
 
-## Protocolo con la S3
-
-Una línea de JSON por mensaje a 115200 baudios. Detalle en `esp32-s3/src/enlace_pi.cpp`.
-
-| Dirección | Mensaje | Cada |
-|---|---|---|
-| S3 → Pi | `{"t":"tel","seq":..,"boya":1,"dist":..,"vel":..,"rumbo":..,"tds":..,"alarma":0,"rssi":..,"perd":..}` | 500 ms |
-| S3 → Pi | `{"t":"cmd","boton":"captura","activo":0}` | al tocar un botón |
-| Pi → S3 | `{"t":"pi","gopro":0,"coral":1,"inet":1,"tailscale":1,"fps":0,"temp":52.1,"det":0}` | 1 s (si deja de llegar, la S3 muestra "PI SIN ENLACE") |
-
-El receptor abre el puerto con **DTR y RTS apagados**: si no, el auto-reset del CH343 reinicia la S3 cada vez que se abre.
-
 ## Probar sin la S3
 
 ```bash
-cd receptor && venv/bin/python receptor.py --simular
+sudo systemctl stop ductobot-receptor
+cd ~/Proyecto_IOT/reto/rasp/receptor
+venv/bin/python receptor.py --simular      # inventa la misma telemetría que la S3
+sudo systemctl start ductobot-receptor     # al terminar (Ctrl+C)
 ```
 
-(Detener antes el servicio: `sudo systemctl stop ductobot-receptor`.)
+Opciones: `--puerto /dev/ttyACM0`, `--corrida nombre`, `--sin-influx`, `--sin-mysql`.
 
-## SQL
+## Problemas comunes
 
-Cada arranque del receptor es una **corrida** (columna `corrida`, por defecto la fecha y hora). Consultas útiles:
+| Síntoma | Revisar |
+|---|---|
+| Log: `esperando a la S3: no encuentro el CH343` | Cable al puerto **CH343** de la S3 (no al nativo); `ls /dev/ttyACM*`; `lsusb` debe mostrar `1a86` |
+| Log: permiso denegado en `/dev/ttyACM0` | El usuario no está en `dialout`: correr `instalar.sh` y cerrar sesión |
+| La S3 se reinicia al arrancar el receptor | Otro programa abrió el puerto con DTR/RTS (monitor serial); cerrarlo |
+| `flashear.sh` dice que el puerto está ocupado | Un monitor serial abierto; el receptor ya lo detiene el script |
+| Log: `influx: no responde` / `mysql: no responde` | `docker compose ps`; `docker compose logs influxdb` (o `mysql`). Lo pendiente se escribe solo al volver (hasta 1000 puntos) |
+| La web dice **Sin conexión** | Contenedores `ductobot-web` y `ductobot-influx` arriba; `docker compose logs web` |
+| La web abre pero no hay datos nuevos | `journalctl -u ductobot-receptor -f`: ¿llegan mensajes de la S3? |
+| GoPro no transmite / se apaga su Wi-Fi a los 3 min | Ver [`video/README.md`](video/README.md#problemas-comunes) (red con nombre propio, Wireless → GoPro App, modo video) |
+| Sin internet al conectar la GoPro | La conexión `gopro` debe tener `ipv4.never-default yes` (la crea así `conectar_gopro.sh`) |
+| `ssh iot@pi5-iot` por Tailscale pide abrir un enlace en el navegador | Tailscale SSH en modo **check**: abrir el enlace e iniciar sesión con la cuenta de la tailnet. O entrar por la IP de la red local, o `ssh iot@100.99.190.38` |
+| No abre `https://pi5-iot...` | Tailscale prendido en tu máquina; `sudo tailscale serve status` en la Pi; Serve habilitado en la consola |
+| Grafana sin datos de MySQL | Las horas en MySQL son UTC: revisar el rango de tiempo del dashboard |
+| Tablas de MySQL no existen | `mysql/init/` solo corre con el volumen vacío. Para recrear: `docker compose down`, borrar el volumen `ductobot_mysql-data`, `docker compose up -d` (borra los datos) |
+| Pi lenta, Wi-Fi inestable, se cae | Bajo voltaje: `vcgencmd get_throttled` debe dar `0x0`. Fuente de 5 V con 3 a 5 A; batería arriba de ~10.5 V |
+| Pi caliente (más de 75 °C en la tablet) | Ventilador / disipador; el Coral también calienta |
 
-```sql
-SELECT * FROM resumen_corridas ORDER BY inicio DESC;
-SELECT * FROM tds_por_metro WHERE corrida = '20261018-170000' ORDER BY metro;
-SELECT ts, tds_ppm FROM telemetria WHERE tds_ppm > 900 ORDER BY ts DESC LIMIT 20;
-```
+## Mini glosario
+
+- **systemd / servicio:** programa que Linux arranca solo al prender y reinicia si se cae (`systemctl status|restart|stop <servicio>`).
+- **journalctl:** el log de los servicios (`journalctl -u ductobot-receptor -f` lo sigue en vivo).
+- **Docker / contenedor:** cada servicio corre en su "caja" ya configurada; `docker compose` los levanta juntos según `docker-compose.yml`.
+- **Volumen de Docker:** carpeta donde un contenedor guarda sus datos; sobrevive a reinicios y a `docker compose down`.
+- **Measurement / tag / campo (InfluxDB):** el measurement es como una tabla; los tags son etiquetas para filtrar (`corrida`, `origen`); los campos son los valores medidos.
+- **Bucket:** donde InfluxDB guarda los datos (`ductobot`).
+- **Vista (MySQL):** una consulta guardada que se usa como si fuera una tabla.
+- **Caddy:** servidor web de la imagen `web`; sirve la página y reenvía solo las consultas permitidas.
+- **Tailscale serve:** publica un puerto local con HTTPS solo para la tailnet.
+- **Deploy key:** llave SSH que solo puede leer un repo de GitHub.
+- **DTR / RTS:** señales del puerto serie que el CH343 usa para reiniciar la S3; el receptor las deja apagadas.
+- **never-default:** opción de NetworkManager para que una red (la de la GoPro) no se use para salir a internet.
