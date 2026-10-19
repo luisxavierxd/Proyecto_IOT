@@ -102,12 +102,40 @@ HERO4 Black con firmware **HD4.02.05**.
 
 **Ver que funcionó:** `ping 10.5.5.9` contesta; el log dice `video recibido`; `curl http://localhost:8090/estado` da `"conectada": true`.
 
+## Uso diario
+
+Con la cámara ya emparejada (verificado el 2026-10-18: se apagó y prendió la cámara y el video regresó solo en ~10 s):
+
+1. Prender la Pi (con fuente firme) y la GoPro, en cualquier orden.
+2. En la cámara: **Wireless → GoPro App** (ya no pide Pair). Luz azul parpadeando.
+3. La Pi se conecta sola a `ductobot-gopro` (conexión `gopro` con `autoconnect` y reintentos sin límite) y el servicio pide la transmisión: el panel **Video en vivo** pasa a EN VIVO.
+4. El celular con la app GoPro debe estar **cerrado o con el Wi-Fi apagado**: la HERO4 transmite a un solo cliente.
+
+Recomendado en la cámara: **Setup → Auto Off → Never**, para que no se apague sola durante una corrida.
+
+```mermaid
+sequenceDiagram
+    participant C as GoPro
+    participant N as NetworkManager (Pi)
+    participant V as video.py
+    C->>C: se prende, Wireless → GoPro App
+    N->>C: se une a ductobot-gopro (autoconnect)
+    loop cada pocos segundos hasta que conteste
+        V->>C: modo video + gpStream restart
+    end
+    C-->>V: MPEG-TS por UDP 8554
+    V->>V: "video recibido": EN VIVO en la web
+    Note over C,V: si la cámara se apaga, V detecta 5 s sin video,<br/>reintenta, y N reconecta cuando vuelve la red
+```
+
 ## Problemas comunes
 
 | Síntoma | Revisar |
 |---|---|
 | Log: `GoPro no contesta en 10.5.5.9` | ¿Wireless prendido en la cámara (GoPro App)? `nmcli con show --active` debe mostrar `gopro`; `nmcli con up gopro` |
-| La Wi-Fi de la cámara se apaga a los 3 min | Tiene credenciales de fábrica: ponerle SSID y clave propios (paso 2) |
+| La Wi-Fi de la cámara se apaga a los 3 min / pide Pair cada vez que se prende | No está emparejada: emparejarla con la app (pasos 2 a 4) |
+| La app dice "busca la red de la cámara" aunque ya estás en ella | Le cambiaron el nombre por la API: regresarla a fábrica (paso 3) y emparejar desde cero |
+| La Pi no toma la cámara | El celular con la app está conectado a la cámara: cerrar la app o apagar su Wi-Fi |
 | Conecta pero nunca llega video (`transmisión pedida; esperando video` repetido) | La cámara está en el menú de ajustes o en modo foto: salir del menú; el servicio pide modo video solo |
 | El video se congela cada tanto | Señal débil entre cámara y adaptador; batería de la GoPro; el servicio reinicia solo a los 5 s |
 | Sin internet al conectar la GoPro | La conexión `gopro` debe tener `ipv4.never-default yes` |

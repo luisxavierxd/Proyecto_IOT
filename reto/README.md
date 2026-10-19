@@ -89,7 +89,7 @@ flowchart LR
 | Enlace USB S3 ↔ Pi | Real | `esp32-s3/src/enlace_pi.cpp`, `rasp/receptor/` |
 | Estado de la Pi (temperatura, internet, Tailscale, Coral, GoPro) | Real | `rasp/receptor/estado_pi.py` |
 | InfluxDB, MySQL, Grafana, Adminer, web | Real | `rasp/docker-compose.yml` |
-| Video de la GoPro en la web | Real | `rasp/video/video.py` |
+| Video de la GoPro en la web | Real (se reconecta sola si la cámara se reinicia) | `rasp/video/video.py` |
 | Video en la pantalla de la tablet | **No**: la ventana de video es un marcador de 480×270 | `esp32-s3/src/ui.cpp` |
 | Detector de fugas por cámara | **Sin modelo** (el Coral se detecta, pero no hay `.tflite`) | `rasp/modelos/` |
 | Fugas por TDS y por botón Marcar fuga | Real (con TDS simulado) | `rasp/receptor/receptor.py` |
