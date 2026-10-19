@@ -102,8 +102,9 @@ HERO4 Black con firmware **HD4.02.05**.
    ```
 
    La clave real va en `../.env` como `GOPRO_PASSWORD`, nunca en el repo.
-3. **Emparejarla una vez con la app GoPro del celular** (Wireless → GoPro App → Pair, con el PIN de 4 dígitos). En este firmware el emparejamiento va por **Bluetooth**, no hay comando HTTP para hacerlo desde la Pi (se probaron `gpPair`, `wireless/pair/complete`, `wireless/pin`: todos dan "unknown request" o 404). Sin emparejar, al prenderla otra vez **pide Pair** y apaga el Wi-Fi a los 3 min. Ya emparejada, el Wi-Fi se prende normal (Wireless → GoPro App) y la Pi se conecta sola. Cerrar la app del celular mientras la Pi usa la cámara: transmite a un solo cliente.
-4. En la Pi: `bash conectar_gopro.sh` (lo corre `instalar.sh`). Crea la conexión `gopro` en el adaptador USB con `never-default`: la Pi queda en `10.5.5.100` y el internet sigue por `wlan0`.
+3. **Si se le cambió el nombre por la API y la app ya no la reconoce** ("busca la red de la cámara" aunque ya estés en ella, y no aparece "Reset Wi-Fi" en la cámara): queda a medio configurar. Con la Pi conectada a la cámara (en Pair), regresarle las credenciales de fábrica con el mismo comando: `.../wireless/ap/ssid?ssid=GP<serie>&pw=goprohero` (el SSID de fábrica es `GP` + los últimos 8 dígitos del número de serie de `/gp/gpControl/info`). Luego emparejar con la app desde cero y ponerle ahí el nombre y la clave.
+4. **Emparejarla una vez con la app GoPro del celular** (Wireless → GoPro App → Pair, con el PIN de 4 dígitos). En este firmware el emparejamiento va por **Bluetooth**, no hay comando HTTP para hacerlo desde la Pi (se probaron `gpPair`, `wireless/pair/complete`, `wireless/pin`: todos dan "unknown request" o 404). Sin emparejar, al prenderla otra vez **pide Pair** y apaga el Wi-Fi a los 3 min. Ya emparejada, el Wi-Fi se prende normal (Wireless → GoPro App) y la Pi se conecta sola. Cerrar la app del celular mientras la Pi usa la cámara: transmite a un solo cliente.
+5. En la Pi: `bash conectar_gopro.sh` (lo corre `instalar.sh`). Crea la conexión `gopro` en el adaptador USB con `never-default`: la Pi queda en `10.5.5.100` y el internet sigue por `wlan0`.
 
 **Ver que funcionó:** `ping 10.5.5.9` contesta; el log dice `video recibido`; `curl http://localhost:8090/estado` da `"conectada": true`.
 
