@@ -1,0 +1,46 @@
+# Dashboard web de Ductobot — mismo patrón que Grafana: el navegador nunca ve el token de InfluxDB.
+# (Copiado del web/ de TelemetryStack.)
+# - Sirve el build estático (/srv).
+# - Reenvía SOLO "POST /api/v2/query" a InfluxDB e inyecta el token del lado del servidor.
+#   Cualquier otra ruta /api/* (write, delete, buckets…) se rechaza con 403.
+# - /config.json entrega org, bucket y la URL de Grafana (sin secretos).
+#
+# Variables de entorno (las pone docker-compose.yml):
+#   INFLUX_URL         http://influxdb:8086 (servicio de InfluxDB del mismo compose)
+#   INFLUX_READ_TOKEN  token de InfluxDB (de preferencia de solo lectura)
+#   INFLUX_ORG         org de InfluxDB
+#   INFLUX_BUCKET      bucket (ductobot)
+#   GRAFANA_URL        opcional; vacío = la página usa http://<misma máquina>:3001
+#   PORT               puerto de escucha (80 por defecto)
+
+:{$PORT:80} {
+	encode gzip
+
+	@query {
+		method POST
+		path /api/v2/query
+	}
+	handle @query {
+		reverse_proxy {$INFLUX_URL:http://influxdb:8086} {
+			header_up Host {upstream_hostport}
+			header_up Authorization "Token {$INFLUX_READ_TOKEN}"
+			header_up -Cookie
+		}
+	}
+
+	handle /api/* {
+		respond "Solo se permite POST /api/v2/query (solo lectura)." 403
+	}
+
+	handle /config.json {
+		header Content-Type application/json
+		header Cache-Control no-store
+		respond `{"org":"{$INFLUX_ORG}","bucket":"{$INFLUX_BUCKET}","grafanaUrl":"{$GRAFANA_URL}"}` 200
+	}
+
+	handle {
+		root * /srv
+		try_files {path} /index.html
+		file_server
+	}
+}

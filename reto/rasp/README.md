@@ -1,6 +1,6 @@
 # Raspberry Pi 5: servidor de Ductobot
 
-Recibe la telemetría del robot desde la tablet (ESP32-S3), la guarda en **InfluxDB y MySQL** al mismo tiempo y la muestra en **Grafana**. También flashea la S3. Basado en el `localDashboard` de [TelemetryStack](https://github.com/luisxavierxd/TelemetryStack) y en el enlace serial de ELYOS_ADC.
+Recibe la telemetría del robot desde la tablet (ESP32-S3), la guarda en **InfluxDB y MySQL** al mismo tiempo y la muestra en **Grafana** y en un **dashboard web propio** (`web/`, puerto 8088). También flashea la S3. Basado en el `localDashboard` de [TelemetryStack](https://github.com/luisxavierxd/TelemetryStack) y en el enlace serial de ELYOS_ADC.
 
 ```
 Robot ──ESP-NOW──► boya ──► S3 (tablet) ──USB CH343, JSON──► receptor.py ──► InfluxDB :8087 ──► Grafana :3001
@@ -12,7 +12,8 @@ Robot ──ESP-NOW──► boya ──► S3 (tablet) ──USB CH343, JSON─
 
 | Archivo | Qué es |
 |---|---|
-| `docker-compose.yml` | InfluxDB, MySQL, Grafana y Adminer |
+| `docker-compose.yml` | InfluxDB, MySQL, Grafana, Adminer y la web |
+| `web/` | Dashboard web de Ductobot (React + Caddy, puerto 8088); ver `web/README.md` |
 | `.env.example` | Contraseñas y opciones; se copia a `.env` (no se sube al repo) |
 | `receptor/receptor.py` | Lee la S3, escribe en las dos bases y le manda el estado de la Pi |
 | `receptor/escritores.py` | Escritura a Influx y MySQL; si una base se cae, guarda en memoria y reintenta |
@@ -35,6 +36,15 @@ cd ~/Proyecto_IOT/reto/rasp
 ```
 
 Queda corriendo solo al prender la Pi. Log del receptor: `journalctl -u ductobot-receptor -f`.
+
+| Qué | Dirección |
+|---|---|
+| Dashboard web | `http://<pi>:8088` |
+| Grafana | `http://<pi>:3001` |
+| InfluxDB | `http://<pi>:8087` |
+| Adminer (MySQL) | `http://<pi>:8081` |
+
+Si cambia la web: `docker compose up -d --build web`.
 
 ## Flashear la S3 desde la Pi
 

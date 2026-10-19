@@ -36,6 +36,7 @@ La primera vez que arranca pide calibrar el touch (tocar 4 flechas).
 
 | Qué | Dirección | Usuario |
 |---|---|---|
+| Dashboard web | `http://<pi>:8088` | sin usuario (solo lectura) |
 | Grafana | `http://<pi>:3001` | `admin` / `GF_PASSWORD` |
 | InfluxDB | `http://<pi>:8087` | `admin` / `INFLUX_PASSWORD` |
 | Adminer (MySQL) | `http://<pi>:8081` | `MYSQL_USER` / `MYSQL_PASSWORD`, servidor `mysql` |
@@ -47,6 +48,7 @@ La primera vez que arranca pide calibrar el touch (tocar 4 flechas).
 cd ~/Proyecto_IOT && git pull
 sudo systemctl restart ductobot-receptor      # si cambió el receptor
 reto/rasp/flashear.sh                         # si cambió la S3
+(cd reto/rasp && docker compose up -d --build web)   # si cambió la web
 ```
 
 ## Desarrollo desde una laptop

@@ -1,0 +1,54 @@
+/// <reference types="vitest/config" />
+import { resolve } from "node:path";
+import { defineConfig, loadEnv, type Plugin } from "vite";
+import react from "@vitejs/plugin-react";
+
+// En desarrollo, Vite hace lo mismo que Caddy en producción (igual que en TelemetryStack): reenvía
+// solo POST /api/v2/query a InfluxDB con el token del lado del servidor y sirve /config.json.
+// Lee el .env del stack indicado por ENV_DIR (por defecto "..", o sea reto/rasp/.env).
+export default defineConfig(({ mode }) => {
+  const env = loadEnv(mode, resolve(import.meta.dirname, process.env.ENV_DIR || ".."), "");
+  const token = env.INFLUX_READ_TOKEN || env.INFLUX_TOKEN || "";
+  // InfluxDB de la Pi: en la Pi es localhost:8087; desde la laptop, INFLUX_URL=http://<pi>:8087
+  const influx = env.INFLUX_URL || "http://localhost:8087";
+
+  const config: Plugin = {
+    name: "ductobot-config",
+    configureServer(server) {
+      server.middlewares.use("/config.json", (_req, res) => {
+        res.setHeader("Content-Type", "application/json");
+        res.setHeader("Cache-Control", "no-store");
+        res.end(
+          JSON.stringify({
+            org: env.INFLUX_ORG || "ductobot",
+            bucket: env.INFLUX_BUCKET || "ductobot",
+            grafanaUrl: env.GRAFANA_URL || "",
+          }),
+        );
+      });
+    },
+  };
+
+  return {
+    base: "./",
+    plugins: [react(), config],
+    server: {
+      proxy: {
+        "/api/v2/query": {
+          target: influx,
+          changeOrigin: true,
+          configure(proxy) {
+            proxy.on("proxyReq", (req) => {
+              if (req.method !== "POST") req.destroy();
+              req.setHeader("Authorization", `Token ${token}`);
+            });
+          },
+        },
+      },
+    },
+    test: {
+      environment: "node",
+      include: ["src/**/*.test.ts"],
+    },
+  };
+});

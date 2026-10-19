@@ -1,0 +1,24 @@
+{
+  "id": "diagnostico",
+  "name": "Diagnóstico",
+  "panels": [
+    { "id": "rssi", "kind": "chart", "title": "RSSI de la boya", "keys": ["telemetria:rssi_dbm"] },
+    { "id": "perdidas", "kind": "chart", "title": "Pérdidas de paquetes", "keys": ["telemetria:perdidas_pct"] },
+    { "id": "temp", "kind": "chart", "title": "Temperatura del CPU de la Pi", "keys": ["estado_pi:temp_cpu"] },
+    { "id": "pi", "kind": "pi", "title": "Raspberry Pi" },
+    { "id": "enlace", "kind": "link", "title": "Enlace" },
+    { "id": "vision", "kind": "chart", "title": "Inferencia (Coral)", "keys": ["estado_pi:fps_inferencia", "estado_pi:detecciones"] },
+    { "id": "velocidad", "kind": "chart", "title": "Velocidad", "keys": ["telemetria:velocidad_ms"] },
+    { "id": "alertas", "kind": "alerts", "title": "Alertas" }
+  ],
+  "layout": [
+    { "i": "rssi", "x": 0, "y": 0, "w": 6, "h": 8 },
+    { "i": "perdidas", "x": 6, "y": 0, "w": 6, "h": 8 },
+    { "i": "temp", "x": 0, "y": 8, "w": 6, "h": 8 },
+    { "i": "pi", "x": 6, "y": 8, "w": 3, "h": 8 },
+    { "i": "enlace", "x": 9, "y": 8, "w": 3, "h": 8 },
+    { "i": "vision", "x": 0, "y": 16, "w": 6, "h": 7 },
+    { "i": "velocidad", "x": 6, "y": 16, "w": 3, "h": 7 },
+    { "i": "alertas", "x": 9, "y": 16, "w": 3, "h": 7 }
+  ]
+}

@@ -1,0 +1,30 @@
+{
+  "id": "inspeccion",
+  "name": "Inspección",
+  "panels": [
+    { "id": "brujula", "kind": "compass", "title": "Brújula" },
+    { "id": "distancia", "kind": "stat", "title": "Distancia", "key": "telemetria:distancia_m" },
+    { "id": "velocidad", "kind": "stat", "title": "Velocidad", "key": "telemetria:velocidad_ms" },
+    { "id": "tds", "kind": "tds", "title": "TDS" },
+    { "id": "alertas", "kind": "alerts", "title": "Alertas" },
+    { "id": "perfil", "kind": "profile", "title": "Perfil de TDS a lo largo de la tubería" },
+    { "id": "pi", "kind": "pi", "title": "Raspberry Pi" },
+    { "id": "enlace", "kind": "link", "title": "Enlace" },
+    { "id": "tds_tiempo", "kind": "chart", "title": "TDS vs tiempo", "keys": ["telemetria:tds_ppm"] },
+    { "id": "rumbo_tiempo", "kind": "chart", "title": "Rumbo vs tiempo", "keys": ["telemetria:rumbo_deg"] },
+    { "id": "eventos", "kind": "events", "title": "Eventos" }
+  ],
+  "layout": [
+    { "i": "brujula", "x": 0, "y": 0, "w": 3, "h": 9 },
+    { "i": "distancia", "x": 3, "y": 0, "w": 2, "h": 4 },
+    { "i": "velocidad", "x": 5, "y": 0, "w": 2, "h": 4 },
+    { "i": "tds", "x": 3, "y": 4, "w": 4, "h": 5 },
+    { "i": "alertas", "x": 7, "y": 0, "w": 5, "h": 9 },
+    { "i": "perfil", "x": 0, "y": 9, "w": 8, "h": 12 },
+    { "i": "pi", "x": 8, "y": 9, "w": 4, "h": 6 },
+    { "i": "enlace", "x": 8, "y": 15, "w": 4, "h": 6 },
+    { "i": "tds_tiempo", "x": 0, "y": 21, "w": 5, "h": 8 },
+    { "i": "rumbo_tiempo", "x": 5, "y": 21, "w": 4, "h": 8 },
+    { "i": "eventos", "x": 9, "y": 21, "w": 3, "h": 8 }
+  ]
+}

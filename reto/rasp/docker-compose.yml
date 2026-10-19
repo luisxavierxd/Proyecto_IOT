@@ -4,6 +4,7 @@
 #   Grafana   → http://<pi>:3001   (dashboards de Influx y de MySQL)
 #   MySQL     → <pi>:3306          (base "ductobot", para lo que el curso pida en SQL)
 #   Adminer   → http://<pi>:8081   (ver y consultar MySQL desde el navegador)
+#   Web       → http://<pi>:8088   (dashboard propio de Ductobot, lee InfluxDB; carpeta web/)
 #
 # El receptor serial (receptor/receptor.py) corre fuera de Docker, como servicio de systemd,
 # porque usa el puerto de la S3 y hay que poder detenerlo para flashearla (flashear.sh).
@@ -80,6 +81,26 @@ services:
     depends_on:
       - influxdb
       - mysql
+
+  web:
+    # Dashboard web propio (React + Caddy). Se construye en la Pi desde ./web (imágenes con arm64).
+    # Caddy reenvía solo las consultas a InfluxDB e inyecta el token: el navegador no lo ve.
+    build: ./web
+    image: ductobot-web:local
+    container_name: ductobot-web
+    restart: unless-stopped
+    ports:
+      - "8088:80"
+    environment:
+      - INFLUX_URL=http://influxdb:8086
+      # de preferencia un token de solo lectura; si no hay, usa el de admin
+      - INFLUX_READ_TOKEN=${INFLUX_READ_TOKEN:-${INFLUX_TOKEN}}
+      - INFLUX_ORG=${INFLUX_ORG}
+      - INFLUX_BUCKET=ductobot
+      # vacío = el botón "Abrir en Grafana" usa http://<misma máquina>:3001
+      - GRAFANA_URL=${GRAFANA_URL:-}
+    depends_on:
+      - influxdb
 
 volumes:
   influxdb-data:
