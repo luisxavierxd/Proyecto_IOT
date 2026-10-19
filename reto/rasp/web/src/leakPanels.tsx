@@ -1,5 +1,5 @@
 // Paneles de la inspección visual y de fugas: Video en vivo (GoPro por el proxy /video/), Tubería
-// (diagrama con la franja de TDS, el robot y cada fuga) y Fugas (tarjetas con foto). La selección de
+// (diagrama con la franja de TDS, la boya y cada fuga) y Fugas (tarjetas con foto). La selección de
 // una fuga (ctx.leak) se comparte con el Perfil de TDS.
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
@@ -312,7 +312,7 @@ export function PipePanel({ ctx }: { ctx: PanelCtx }) {
       <div className="pipe-canvas" ref={hostRef}>
         {w > 0 && h > 0 && (
           <svg width={w} height={h} role="img" aria-label={`Tubería de ${length} m con ${ctx.leaks.length} fugas`}>
-            {/* cuerpo de la tubería; clic = saltar al instante en que el robot pasó por ahí */}
+            {/* cuerpo de la tubería; clic = saltar al instante en que la boya pasó por ahí */}
             <rect
               className="pipe-body"
               x={s.x0 - 6}
@@ -361,13 +361,13 @@ export function PipePanel({ ctx }: { ctx: PanelCtx }) {
                 </text>
               </g>
             ))}
-            {/* robot */}
+            {/* boya */}
             {Number.isFinite(pos) && (
-              <g className="pipe-robot" transform={`translate(${s.x(pos)},${pipeMid})`}>
+              <g className="pipe-boya" transform={`translate(${s.x(pos)},${pipeMid})`}>
                 <line y1={-PIPE_H / 2 - 6} y2={PIPE_H / 2 + 2} />
                 <circle r={PIPE_H / 2 - 4} />
-                <circle className="pipe-robot-core" r={4} />
-                <title>{`Robot a ${fmt(pos, 2)} m`}</title>
+                <circle className="pipe-boya-core" r={4} />
+                <title>{`Boya a ${fmt(pos, 2)} m`}</title>
               </g>
             )}
             {/* fugas */}

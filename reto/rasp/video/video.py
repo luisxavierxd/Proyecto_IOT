@@ -8,7 +8,7 @@ Basado en el vision.py de las notas originales (y en KonradIT/goprowifihack para
 
 Si no hay modelo (../modelos/fugas_edgetpu.tflite) el video funciona igual, solo sin detecciones.
 Cuando el detector ve una fuga guarda una foto y la anuncia en /estado ("evento"); el receptor la registra
-en las bases con la distancia del robot en ese momento.
+en las bases con la distancia de la boya en ese momento.
 
 HTTP (puerto 8090; el dashboard web lo usa a través de su Caddy en /video/...):
   GET  /stream.mjpg   video en vivo (multipart MJPEG)

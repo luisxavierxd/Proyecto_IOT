@@ -8,7 +8,7 @@ export type MeasKey = "telemetria" | "estado_pi" | "eventos" | "fugas";
 export const MEAS_KEYS: MeasKey[] = ["telemetria", "estado_pi", "eventos", "fugas"];
 
 export const MEAS_LABEL: Record<MeasKey, string> = {
-  telemetria: "Telemetría del robot",
+  telemetria: "Telemetría de la boya",
   estado_pi: "Raspberry Pi",
   eventos: "Botones de la tablet",
   fugas: "Fugas",

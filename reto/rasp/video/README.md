@@ -1,6 +1,6 @@
 # video/ — video de la GoPro y detector de fugas
 
-**Propósito:** recibir la vista previa en vivo de la GoPro HERO4, pasarla por el detector de fugas (Coral) y servirla como video para el navegador. Guarda una foto de cada fuga y avisa al receptor para que la registre con la distancia del robot.
+**Propósito:** recibir la vista previa en vivo de la GoPro HERO4, pasarla por el detector de fugas (Coral) y servirla como video para el navegador. Guarda una foto de cada fuga y avisa al receptor para que la registre con la distancia de la boya.
 
 **Estado:** el video funciona en la web. El detector está listo pero **no hay modelo** todavía (ver [`../modelos/README.md`](../modelos/README.md)): sin él, el video sigue igual y las fugas se registran por TDS o a mano.
 
@@ -14,7 +14,7 @@ Corre como el servicio de systemd `ductobot-video` (`video/venv/bin/python video
 
 ## En palabras simples
 
-La GoPro hace su propia red Wi-Fi. La Pi se conecta a ella con un **adaptador Wi-Fi USB** (la Wi-Fi integrada se queda con el internet), le pide a la cámara su "vista previa" (el mismo video chiquito que ve la app del celular) y la cámara empieza a mandarlo por la red. Hay que recordarle cada 2.5 s que alguien sigue viendo (un *keepalive*), o deja de mandar.
+La GoPro va al frente de la boya, dentro del tubo, y hace su propia red Wi-Fi. La Pi se conecta a ella con un **adaptador Wi-Fi USB** (la Wi-Fi integrada se queda con el internet), le pide a la cámara su "vista previa" (el mismo video chiquito que ve la app del celular) y la cámara empieza a mandarlo por la red. Hay que recordarle cada 2.5 s que alguien sigue viendo (un *keepalive*), o deja de mandar.
 
 `ffmpeg` convierte ese video en imágenes sueltas (15 por segundo). Cada imagen pasa por el detector (si hay modelo), se le dibujan los recuadros de las fugas y se convierte a JPEG. El navegador recibe una cadena de JPEG seguidos (MJPEG), que se ve como video.
 
@@ -70,7 +70,7 @@ La web los usa a través de su Caddy en `/video/...` (solo GET, y POST a `/video
 
 ## Eventos de fuga
 
-El servicio de video **no escribe en las bases**: solo guarda la foto y publica el último evento en `/estado`. El receptor lo lee cada segundo y registra la fuga con la distancia del robot.
+El servicio de video **no escribe en las bases**: solo guarda la foto y publica el último evento en `/estado`. El receptor lo lee cada segundo y registra la fuga con la distancia de la boya.
 
 | Quién | Cómo llega al receptor |
 |---|---|

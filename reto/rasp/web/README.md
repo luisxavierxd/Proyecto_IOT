@@ -12,7 +12,7 @@
 
 ## En palabras simples
 
-Es una página que muestra al robot mientras inspecciona la tubería. Lo principal son las **fugas**: el video en vivo de la GoPro, un diagrama de la tubería con cada fuga en su metro y la lista de fugas con su foto. Además: hacia dónde va (brújula), cuánto ha avanzado, a qué velocidad, qué tan sucia está el agua (TDS en verde/ámbar/rojo) y, lo más importante, el **perfil de TDS a lo largo de la tubería**: en qué metro el agua salió mal. También muestra cómo está la Raspberry Pi (GoPro, Coral, internet, Tailscale, temperatura) y el enlace con la boya. Solo **lee** datos: no puede escribir ni borrar nada en InfluxDB.
+Es una página que muestra a la boya mientras inspecciona la tubería. Lo principal son las **fugas**: el video en vivo de la GoPro, un diagrama de la tubería con cada fuga en su metro y la lista de fugas con su foto. Además: hacia dónde va (brújula), cuánto ha avanzado, a qué velocidad, qué tan sucia está el agua (TDS en verde/ámbar/rojo) y, lo más importante, el **perfil de TDS a lo largo de la tubería**: en qué metro el agua salió mal. También muestra cómo está la Raspberry Pi (GoPro, Coral, internet, Tailscale, temperatura) y el enlace con la boya. Solo **lee** datos: no puede escribir ni borrar nada en InfluxDB.
 
 ```mermaid
 flowchart LR
@@ -107,7 +107,7 @@ sequenceDiagram
 | Panel | Muestra |
 |---|---|
 | Video en vivo (`video`) | Stream MJPEG de la GoPro (`./video/stream.mjpg`) con datos encima: EN VIVO / SIN SEÑAL, fps, detector, detecciones, distancia y rumbo. Botones **Foto** (baja `snapshot.jpg`) y **Marcar fuga** (`POST ./video/captura`). Sin señal muestra «Cámara sin señal» y reintenta solo |
-| Tubería (`pipe`) | Diagrama de 0 a lo recorrido (mínimo 10 m) con marcas por metro, franja de TDS por metro (máximo; verde/ámbar/rojo), el robot y un marcador por fuga (círculo = cámara, gota = TDS, rombo = manual). Pasar el mouse = detalle; clic en una fuga = seleccionarla; clic en la tubería = saltar al instante en que el robot pasó por ahí |
+| Tubería (`pipe`) | Diagrama de 0 a lo recorrido (mínimo 10 m) con marcas por metro, franja de TDS por metro (máximo; verde/ámbar/rojo), la boya y un marcador por fuga (círculo = cámara, gota = TDS, rombo = manual). Pasar el mouse = detalle; clic en una fuga = seleccionarla; clic en la tubería = saltar al instante en que la boya pasó por ahí |
 | Fugas (`leaks`) | Tarjetas de la más reciente a la más vieja: «a 7.4 m», hora, origen, confianza, TDS y miniatura (clic = foto en grande). Elegir una la resalta en Tubería y en el Perfil de TDS |
 | Brújula | Rumbo en una brújula SVG y texto tipo «245° SO» |
 | Distancia / Velocidad (`stat`) | Un campo grande con su unidad (se puede cambiar el campo) |

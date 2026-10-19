@@ -234,7 +234,7 @@ static void crear_pantalla_estado()
     scr_estado = nueva_pantalla();
     const int y0 = ALTO_ENCABEZADO + 10, alto = 262;
 
-    // Tarjeta de sensores del robot (llegan por la boya)
+    // Tarjeta de sensores de la boya (llegan por ESP-NOW)
     lv_obj_t *b = tarjeta(scr_estado, 10, y0, 385, alto, "SENSORES");
 
     caja_alarma = caja(b, 241, -2, 120, 24);
@@ -510,7 +510,7 @@ void ui_actualizar()
     }
 }
 
-// Agrega un punto al perfil cada que el robot avanza 10 cm. El eje X crece de 10 en 10 m;
+// Agrega un punto al perfil cada que la boya avanza 10 cm. El eje X crece de 10 en 10 m;
 // si la distancia regresa a menos (nueva corrida) se borra el perfil.
 static void grafica_cb(lv_timer_t *t)
 {

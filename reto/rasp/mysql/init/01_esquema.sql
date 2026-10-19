@@ -4,7 +4,7 @@
 
 USE ductobot;
 
--- Telemetría del robot, como la manda la S3 (cada 500 ms)
+-- Telemetría de la boya, como la manda la S3 (cada 500 ms)
 CREATE TABLE telemetria (
     id           BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
     ts           DATETIME(3)  NOT NULL,          -- hora de llegada a la Pi

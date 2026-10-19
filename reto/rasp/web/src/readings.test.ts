@@ -93,7 +93,7 @@ describe("perfil de TDS", () => {
     expect([...p.mean]).toEqual([250, 400, 1000]);
     expect([...p.max]).toEqual([300, 400, 1000]);
   });
-  it("el eje X queda ordenado aunque el robot retroceda", () => {
+  it("el eje X queda ordenado aunque la boya retroceda", () => {
     const dist = Float64Array.from([0, 1, 2, 1.5, 3]);
     const tds = Float64Array.from([1, 2, 3, 4, 5]);
     const p = tdsProfile(dist, tds, 1);

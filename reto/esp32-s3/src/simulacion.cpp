@@ -1,6 +1,6 @@
-// Sensores falsos del robot mientras no hay boya. Ciclo de 60 s:
-//   el robot avanza ~0.3 m/s desde 0 m, pasa por una zona de TDS alto entre 6 y 9 m (alarma arriba de 900 ppm)
-//   y la boya deja de responder a los 40-44 s (el robot "se detiene").
+// Sensores falsos de la boya mientras no existe la real. Ciclo de 60 s:
+//   la boya avanza ~0.3 m/s desde 0 m, pasa por una zona de TDS alto entre 6 y 9 m (alarma arriba de 900 ppm)
+//   y la boya deja de responder a los 40-44 s (se pierde el enlace ESP-NOW).
 // Los datos de la Pi no se simulan: llegan de la Pi real (enlace_pi.cpp).
 #include "estado.h"
 

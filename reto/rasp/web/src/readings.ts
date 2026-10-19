@@ -105,7 +105,7 @@ export function autoBin(spanM: number): number {
 
 /**
  * Agrupa las muestras por distancia recorrida en tramos de `bin` metros (promedio y máximo de TDS).
- * Así el eje X queda ordenado aunque el robot se detenga o retroceda, y pasadas repetidas por el
+ * Así el eje X queda ordenado aunque la boya se detenga o retroceda, y pasadas repetidas por el
  * mismo tramo se combinan.
  */
 export function tdsProfile(dist: Float64Array, tds: Float64Array, bin?: number): Profile {
@@ -144,7 +144,7 @@ export function tdsProfile(dist: Float64Array, tds: Float64Array, bin?: number):
   return { x: Float64Array.from(xs), mean: Float64Array.from(means), max: Float64Array.from(maxs), bin: b };
 }
 
-/** Primer instante en que el robot llegó a la distancia x (para saltar ahí desde el perfil). */
+/** Primer instante en que la boya llegó a la distancia x (para saltar ahí desde el perfil). */
 export function timeAtDistance(t: Float64Array, dist: Float64Array, x: number): number {
   let best = NaN,
     bestErr = Infinity;
@@ -177,8 +177,8 @@ export function activeAlerts(ctx: PanelCtx): Alert[] {
   const lvTds = tdsLevel(tds.value);
   if (lvTds === "crit") out.push({ id: "tds", level: "crit", text: `TDS sobre ${TDS_CRIT} ppm`, value: `${fmt(tds.value, 0)} ppm` });
   else if (lvTds === "warn") out.push({ id: "tds", level: "warn", text: `TDS sobre ${TDS_WARN} ppm`, value: `${fmt(tds.value, 0)} ppm` });
-  if (alarma.value >= 1) out.push({ id: "alarma", level: "crit", text: "Alarma del robot activa", value: "" });
-  if (boya.present && boya.value === 0) out.push({ id: "boya", level: "crit", text: "Boya sin señal del robot", value: "" });
+  if (alarma.value >= 1) out.push({ id: "alarma", level: "crit", text: "Alarma de la boya activa", value: "" });
+  if (boya.present && boya.value === 0) out.push({ id: "boya", level: "crit", text: "Boya sin señal", value: "" });
   if (ctx.polling) {
     const telAge = ageS(ctx, "telemetria");
     const piAge = ageS(ctx, "estado_pi");

@@ -1,43 +1,43 @@
 # Ductobot — reto final
 
-**Propósito:** robot de inspección de tuberías. Recorre el tubo midiendo **rumbo**, **distancia recorrida** y **TDS** (qué tan sucia está el agua), una GoPro manda video a la Raspberry Pi, y todo se ve en una **tablet táctil** junto al tubo y en un **dashboard web** desde cualquier laptop o celular del equipo. Cada **fuga** queda registrada con el metro de tubería donde se encontró.
+**Propósito:** inspección de tuberías con una **boya** que flota dentro del tubo. Mientras avanza mide **rumbo**, **distancia recorrida** y **TDS** (qué tan sucia está el agua), su GoPro manda video a la Raspberry Pi, y todo se ve en una **tablet táctil** que el operador tiene en la superficie y en un **dashboard web** desde cualquier laptop o celular del equipo. Cada **fuga** queda registrada con el metro de tubería donde se encontró.
 
-**Estado:** la tablet (ESP32-S3), la Raspberry Pi (bases de datos, Grafana, web, video de la GoPro) y el registro de fugas funcionan. Los **sensores del robot todavía se simulan** dentro de la S3, porque el ESP32 del robot y el de la boya (`esp32/`) no existen aún. El detector de fugas por cámara espera su modelo.
+**Tablero de tareas:** https://github.com/users/luisxavierxd/projects/5
+
+**Estado:** la tablet (ESP32-S3), la Raspberry Pi (bases de datos, Grafana, web, video de la GoPro) y el registro de fugas funcionan. Los **sensores de la boya todavía se simulan** dentro de la S3, porque el ESP32 de la boya (`esp32/`) no existe aún. El detector de fugas por cámara espera su modelo.
 
 | | |
 |---|---|
-| Entradas | sensores del robot (hoy simulados en la S3); video de la GoPro HERO4 por Wi-Fi; toques en la pantalla de la tablet y en la web |
+| Entradas | sensores de la boya (hoy simulados en la S3); video de la GoPro HERO4 por Wi-Fi; toques en la pantalla de la tablet y en la web |
 | Salidas | pantalla de la tablet; InfluxDB y MySQL en la Pi; Grafana y dashboard web por HTTPS en la tailnet; fotos de cada fuga |
 | Depende de | Raspberry Pi 5 con Docker y Tailscale; ESP32-S3 N16R8 + módulo SSD1963 de 5"; batería LiPo 3S con buck de 5 V; GoPro HERO4 Black; Coral USB |
 
 ## En palabras simples
 
-Ductobot tiene tres partes que se pasan los datos en cadena:
+Ductobot tiene tres partes que se pasan los datos en cadena (solo hay **dos ESP32**: el de la boya y el de la tablet):
 
-1. **El robot** va dentro del tubo con sus sensores: una brújula (magnetómetro) y un acelerómetro para saber hacia dónde va, qué tan rápido y cuánto ha avanzado, y un sensor de **TDS** que mide los sólidos disueltos en el agua (si sube mucho, probablemente hay una fuga o entra tierra). Los datos salen por radio (ESP-NOW) a una **boya** que se queda afuera.
-2. **La tablet** es una ESP32-S3 con una pantalla táctil de 5". Muestra los datos del robot y el estado de la Pi, y tiene botones (por ejemplo **Marcar fuga**). Se conecta a la Pi con un cable USB y le pasa todo lo que recibe.
+1. **La boya** es el vehículo: flota dentro del tubo con sus sensores y la **GoPro HERO4** al frente. Lleva una brújula (magnetómetro) y un acelerómetro para saber hacia dónde va, qué tan rápido y cuánto ha avanzado, y un sensor de **TDS** que mide los sólidos disueltos en el agua (si sube mucho, probablemente hay una fuga o entra tierra). Su ESP32 lee los sensores y los manda por radio (ESP-NOW) directo a la tablet; la GoPro manda su video por su propia Wi-Fi a la Pi. Va con batería (sin medidor de carga).
+2. **La tablet** es una ESP32-S3 con una pantalla táctil de 5" que el operador tiene en la superficie, junto con la Pi. Muestra los datos de la boya y el estado de la Pi, y tiene botones (por ejemplo **Marcar fuga**). Se conecta a la Pi con un cable USB y le pasa todo lo que recibe.
 3. **La Raspberry Pi 5** es el "servidor": guarda los datos en dos bases (InfluxDB y MySQL), recibe el video de la GoPro, lo pasa por un detector en el Coral y publica dos páginas: **Grafana** y un **dashboard web propio**. Por **Tailscale** (una red privada tipo VPN) cualquier compañero las abre desde su laptop o celular, esté donde esté.
 
-Mientras no exista la boya, la S3 se inventa los datos del robot con un ciclo de 60 s (avanza a ~0.3 m/s, pasa por una zona de agua sucia entre 6 y 9 m y la boya "se pierde" unos segundos). Todo lo que viene después de la S3 es real.
+Mientras no exista la boya, la S3 se inventa sus datos con un ciclo de 60 s (avanza a ~0.3 m/s, pasa por una zona de agua sucia entre 6 y 9 m y la boya "se pierde" unos segundos). Todo lo que viene después de la S3 es real.
 
 ## Sistema completo
 
 ```mermaid
 flowchart LR
-    subgraph robot["Robot Ductobot, dentro del tubo"]
+    subgraph boya["Boya Ductobot, dentro del tubo"]
         mag["Magnetómetro<br/>brújula"]
         acc["Acelerómetro"]
         tdss["Sensor TDS"]
-        esprob["ESP32 del robot<br/>pendiente"]
-    end
-    subgraph boya["Boya, afuera del tubo"]
         espboya["ESP32 de la boya<br/>reto/esp32/, pendiente"]
+        gopro["GoPro HERO4 Black<br/>su propia Wi-Fi, 10.5.5.9"]
     end
-    subgraph tablet["Tablet"]
+    subgraph tablet["Tablet, en la superficie"]
         s3["ESP32-S3 N16R8<br/>reto/esp32-s3/"]
         lcd["Pantalla 5 pulgadas SSD1963<br/>touch XPT2046"]
     end
-    subgraph pi["Raspberry Pi 5, pi5-iot"]
+    subgraph pi["Raspberry Pi 5, pi5-iot, en la superficie"]
         rx["receptor.py<br/>servicio systemd"]
         vid["video.py<br/>servicio systemd, :8090"]
         coral["Coral USB<br/>Edge TPU"]
@@ -50,14 +50,12 @@ flowchart LR
         end
         tss["tailscale serve<br/>HTTPS :443 y :8443"]
     end
-    gopro["GoPro HERO4 Black<br/>su propia Wi-Fi, 10.5.5.9"]
     nav["Navegadores del equipo<br/>laptops y celulares en la tailnet"]
 
-    mag --> esprob
-    acc --> esprob
-    tdss --> esprob
-    esprob -- "ESP-NOW<br/>pendiente" --> espboya
-    espboya -. "pendiente<br/>hoy se simula en la S3" .-> s3
+    mag --> espboya
+    acc --> espboya
+    tdss --> espboya
+    espboya -. "ESP-NOW, pendiente<br/>hoy se simula en la S3" .-> s3
     s3 -- "bus paralelo 16 bits" --> lcd
     lcd -- "touch por SPI" --> s3
     s3 -- "USB del CH343<br/>JSON por línea, 115200" --> rx
@@ -83,7 +81,7 @@ flowchart LR
 |---|---|---|
 | Rumbo, velocidad, distancia, TDS | **Simulado** (ciclo de 60 s) | `esp32-s3/src/simulacion.cpp` (`USAR_SIMULACION 1`) |
 | Enlace con la boya (RSSI, pérdidas, "boya sin señal") | **Simulado** | igual |
-| ESP32 del robot y de la boya | **No existe todavía** | `esp32/` (pendiente) |
+| ESP32 de la boya | **No existe todavía** | `esp32/` (pendiente) |
 | Medidor de batería | No hay | — |
 | Pantalla, touch, botones de la tablet | Real | `esp32-s3/` |
 | Enlace USB S3 ↔ Pi | Real | `esp32-s3/src/enlace_pi.cpp`, `rasp/receptor/` |
@@ -101,7 +99,7 @@ Desde que el sensor mide hasta que la gráfica se mueve en el navegador pasa alr
 
 ```mermaid
 sequenceDiagram
-    participant SEN as Sensores del robot
+    participant SEN as Sensores de la boya
     participant S3 as Tablet ESP32-S3
     participant RX as receptor.py en la Pi
     participant INF as InfluxDB
@@ -124,7 +122,7 @@ sequenceDiagram
 
 ## Cómo se registra una fuga
 
-Hay tres orígenes. Todas terminan igual: el receptor guarda la fuga en las dos bases con la **distancia del robot en ese momento**, el TDS y una foto de la GoPro, y le avisa a la tablet cuántas van.
+Hay tres orígenes. Todas terminan igual: el receptor guarda la fuga en las dos bases con la **distancia de la boya en ese momento**, el TDS y una foto de la GoPro, y le avisa a la tablet cuántas van.
 
 | Origen | Cuándo |
 |---|---|
@@ -172,7 +170,7 @@ sequenceDiagram
 | [`rasp/web/`](rasp/web/README.md) | (corre en la Pi, en Docker) | Dashboard web propio | Funciona |
 | [`rasp/video/`](rasp/video/README.md) | (corre en la Pi) | Video de la GoPro, detector, fotos | Funciona (sin modelo) |
 | [`rasp/modelos/`](rasp/modelos/README.md) | — | Dónde va el modelo del detector | Sin modelo |
-| `esp32/` | ESP32 de la boya / robot | Leer sensores y mandarlos por ESP-NOW | Pendiente |
+| `esp32/` | ESP32 de la boya | Leer sensores y mandarlos por ESP-NOW a la tablet | Pendiente |
 
 ## Arranque rápido
 
@@ -276,11 +274,11 @@ En las pruebas, la Pi también se alimentó de la misma LiPo. Un solo buck de 5 
 
 ## Mini glosario
 
-- **Telemetría:** los datos que manda el robot mientras trabaja (rumbo, distancia, TDS…).
+- **Telemetría:** los datos que manda la boya mientras recorre el tubo (rumbo, distancia, TDS…).
 - **TDS (Total Dissolved Solids):** sólidos disueltos en el agua, en ppm. Verde < 600, ámbar 600–900, rojo > 900.
 - **Corrida:** cada arranque del receptor de la Pi; todos los datos llevan su nombre (fecha y hora, p. ej. `20261018-170000`).
 - **ESP-NOW:** radio directa entre ESP32, sin router de Wi-Fi.
-- **Boya:** el ESP32 que se queda afuera del tubo y recibe los datos del robot.
+- **Boya:** el vehículo que flota dentro del tubo; lleva los sensores, la GoPro y un ESP32 que manda los datos a la tablet por ESP-NOW.
 - **CH343:** el chip USB-serial de la DevKit de la S3. Es el único puerto USB que se usa.
 - **Heartbeat:** mensaje periódico que dice "sigo vivo"; si deja de llegar 2.5 s, la tablet marca PI SIN ENLACE.
 - **Docker:** programa que corre cada servicio (InfluxDB, MySQL, Grafana, web) en su propia "caja" ya configurada; se levantan todos con `docker compose up -d`.

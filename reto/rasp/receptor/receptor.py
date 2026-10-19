@@ -3,7 +3,7 @@
 También le manda a la S3, cada segundo, el estado de la Pi (sirve de heartbeat para su pantalla).
 
 Protocolo (ver esp32-s3/src/enlace_pi.cpp): una línea de JSON por mensaje.
-  S3 -> Pi  {"t":"tel", ...}  telemetría del robot, cada 500 ms
+  S3 -> Pi  {"t":"tel", ...}  telemetría de la boya, cada 500 ms
             {"t":"cmd", ...}  botón presionado en la pantalla
   Pi -> S3  {"t":"pi", ...}   estado de la Pi, cada 1 s
 Las líneas que no son JSON son mensajes de diagnóstico de la S3: solo se muestran en el log.

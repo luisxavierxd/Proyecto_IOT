@@ -1296,20 +1296,20 @@ code {
   font: 600 12px var(--cond);
   text-anchor: middle;
 }
-.pipe-robot {
+.pipe-boya {
   pointer-events: none;
   transition: transform 0.4s ease-out;
 }
-.pipe-robot line {
+.pipe-boya line {
   stroke: var(--accent);
   stroke-width: 2;
 }
-.pipe-robot circle {
+.pipe-boya circle {
   fill: var(--warn);
   stroke: var(--paper);
   stroke-width: 2;
 }
-.pipe-robot .pipe-robot-core {
+.pipe-boya .pipe-boya-core {
   fill: var(--black);
   stroke: none;
 }

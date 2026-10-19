@@ -7,7 +7,7 @@ import { useThemeColors } from "./theme";
 
 interface Props {
   profile: Profile;
-  position: number; // distancia actual del robot (m)
+  position: number; // distancia actual de la boya (m)
   onPick: (distM: number) => void;
   leaks?: VMark[]; // una línea vertical por fuga, en su distancia
 }
@@ -16,8 +16,8 @@ const FONT = "13px 'Barlow Semi Condensed'";
 
 /**
  * Perfil de TDS a lo largo de la tubería: X = distancia recorrida (m), Y = TDS (ppm), con los
- * umbrales de 600 y 900 ppm y la posición actual del robot. Clic = saltar al instante en que el
- * robot pasó por esa distancia. Las fugas se marcan con líneas verticales.
+ * umbrales de 600 y 900 ppm y la posición actual de la boya. Clic = saltar al instante en que la
+ * boya pasó por esa distancia. Las fugas se marcan con líneas verticales.
  */
 export function ProfileChart({ profile, position, onPick, leaks }: Props) {
   const host = useRef<HTMLDivElement>(null);

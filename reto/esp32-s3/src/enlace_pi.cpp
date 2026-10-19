@@ -1,7 +1,7 @@
 // Enlace con la Raspberry Pi por el USB del CH343 (Serial, 115200).
 // Una línea de JSON por mensaje; así se puede ver y probar con cualquier monitor serial.
 //
-//   S3 -> Pi, cada 500 ms (telemetría del robot):
+//   S3 -> Pi, cada 500 ms (telemetría de la boya):
 //     {"t":"tel","seq":123,"boya":1,"dist":12.34,"vel":0.31,"rumbo":245.0,"tds":350,"alarma":0,"rssi":-62,"perd":0.3}
 //   S3 -> Pi, al presionar un botón de la pantalla Video ("captura" = Marcar fuga):
 //     {"t":"cmd","boton":"captura","activo":0}

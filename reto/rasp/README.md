@@ -1,6 +1,6 @@
 # rasp/ — Raspberry Pi 5: servidor de Ductobot
 
-**Propósito:** recibir la telemetría del robot desde la tablet (ESP32-S3), guardarla en **InfluxDB y MySQL** al mismo tiempo, recibir el video de la **GoPro**, registrar las **fugas** y publicar **Grafana** y el **dashboard web** para todo el equipo por Tailscale. También compila y flashea la S3.
+**Propósito:** recibir la telemetría de la boya desde la tablet (ESP32-S3), guardarla en **InfluxDB y MySQL** al mismo tiempo, recibir el video de la **GoPro**, registrar las **fugas** y publicar **Grafana** y el **dashboard web** para todo el equipo por Tailscale. También compila y flashea la S3.
 
 **Estado:** instalado y funcionando en `pi5-iot`. Receptor, bases, Grafana, web, video de la GoPro, registro de fugas y publicación HTTPS listos. Falta el modelo del detector de fugas (`modelos/`).
 
@@ -50,7 +50,7 @@ flowchart LR
         wlan0["wlan0<br/>red de la casa, internet"]
         eth0["eth0<br/>link-local, cable directo a laptop"]
     end
-    gopro["GoPro HERO4<br/>10.5.5.9"]
+    gopro["GoPro HERO4, en la boya<br/>10.5.5.9"]
     nav["Navegadores en la tailnet"]
 
     ch343 <-->|"JSON t=tel, t=cmd y t=pi"| rx

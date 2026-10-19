@@ -1,6 +1,6 @@
 #pragma once
 // Todo lo que muestra el dashboard vive en esta estructura.
-// Los datos de la Pi llegan por enlace_pi.cpp; los del robot, por ahora, de simulacion.cpp (después, la boya por ESP-NOW).
+// Los datos de la Pi llegan por enlace_pi.cpp; los de la boya, por ahora, de simulacion.cpp (después, de la boya real por ESP-NOW).
 #include <Arduino.h>
 
 struct EstadoSistema {
@@ -34,7 +34,7 @@ struct EstadoSistema {
 
 extern EstadoSistema estado;
 
-// Simulación de los sensores del robot (mientras no hay boya)
+// Simulación de los sensores de la boya (mientras no existe la boya real)
 void simulacion_actualizar();
 
 // Enlace con la Pi (enlace_pi.cpp): manda la telemetría y recibe el estado de la Pi

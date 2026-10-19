@@ -289,7 +289,7 @@ export default function App() {
   );
 }
 
-/** Logo: sección de tubería con el robot (sin archivos de imagen). */
+/** Logo: sección de tubería con la boya (sin archivos de imagen). */
 function Logo() {
   return (
     <svg className="logo" viewBox="0 0 48 48" role="img" aria-label="Ductobot">

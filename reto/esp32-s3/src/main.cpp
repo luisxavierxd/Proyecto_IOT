@@ -9,7 +9,7 @@
 #include "estado.h"
 #include "ui.h"
 
-#define USAR_SIMULACION 1   // 1 = sensores del robot falsos (todavía no hay boya)
+#define USAR_SIMULACION 1   // 1 = sensores de la boya falsos (todavía no existe la boya real)
 #define PRUEBA_TOUCH 0      // 1 = 20 s imprimiendo lecturas crudas del touch al arrancar (diagnóstico)
 
 Pantalla lcd;

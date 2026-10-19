@@ -1,12 +1,12 @@
 # esp32-s3/ — tablet de Ductobot
 
-**Propósito:** pantalla táctil de 5" junto al tubo con el dashboard del sistema: sensores del robot, estado de la Raspberry Pi, fugas y botones. Además es el **puente** entre el robot y la Pi: le reenvía la telemetría por USB.
+**Propósito:** pantalla táctil de 5" que el operador tiene en la superficie, con el dashboard del sistema: sensores de la boya, estado de la Raspberry Pi, fugas y botones. Además es el **puente** entre la boya y la Pi: recibe la telemetría de la boya por ESP-NOW y se la reenvía a la Pi por USB.
 
-**Estado:** funciona en hardware. Pantalla, touch, las dos pantallas (Estado y Video), el enlace con la Pi y los botones listos. Los **sensores del robot se simulan** (`USAR_SIMULACION 1`) hasta que exista la boya; la ventana de video todavía no muestra video real.
+**Estado:** funciona en hardware. Pantalla, touch, las dos pantallas (Estado y Video), el enlace con la Pi y los botones listos. Los **sensores de la boya se simulan** (`USAR_SIMULACION 1`) hasta que exista la boya; la ventana de video todavía no muestra video real.
 
 | | |
 |---|---|
-| Entradas | sensores del robot (hoy `simulacion.cpp`; después la boya); mensajes `t=pi` de la Pi por el CH343; toques en la pantalla |
+| Entradas | sensores de la boya (hoy `simulacion.cpp`; después por ESP-NOW); mensajes `t=pi` de la Pi por el CH343; toques en la pantalla |
 | Salidas | dashboard en la pantalla SSD1963; mensajes `t=tel` (cada 500 ms) y `t=cmd` (botones) a la Pi |
 | Depende de | ESP32-S3 DevKitC-1 **N16R8**; módulo SSD1963 800×480 con touch XPT2046; buck de 5 V; Pi con `rasp/receptor/` (o cualquier monitor serial) |
 
@@ -142,7 +142,7 @@ flowchart LR
 | `src/main.cpp` | `setup()` / `loop()`: espera al SSD1963, calibra el touch, arranca LVGL; flags de compilación |
 | `src/ui.cpp` | El dashboard en LVGL (encabezado, Estado, Video). Umbrales de TDS arriba del archivo |
 | `src/enlace_pi.cpp` | Protocolo JSON con la Pi |
-| `src/simulacion.cpp` | Sensores falsos del robot (ciclo de 60 s) |
+| `src/simulacion.cpp` | Sensores falsos de la boya (ciclo de 60 s) |
 | `referencia_espidf/` | Primera versión en ESP-IDF y **todo lo que se aprendió del hardware** |
 
 ```mermaid
@@ -163,7 +163,7 @@ flowchart TB
     main --> ui
     main -- "si USAR_SIMULACION" --> sim
     main --> enl
-    sim -- "sensores del robot" --> est
+    sim -- "sensores de la boya" --> est
     enl -- "estado de la Pi" --> est
     est -- "timer de 250 ms" --> ui
     ui -- "flush_cb y touch_cb" --> pant
@@ -268,7 +268,7 @@ reto/rasp/flashear.sh
 
 | Opción | Dónde | Valores |
 |---|---|---|
-| `USAR_SIMULACION` | `src/main.cpp` | `1` = sensores del robot falsos; `0` = solo lo que llegue de verdad (cuando exista la boya) |
+| `USAR_SIMULACION` | `src/main.cpp` | `1` = sensores de la boya falsos; `0` = solo lo que llegue de verdad (cuando exista la boya) |
 | `PRUEBA_TOUCH` | `src/main.cpp` | `1` = al arrancar, 20 s imprimiendo lecturas crudas del touch y el estado de T_IRQ, con un punto rojo donde se toca |
 | `PANTALLA_ROTACION` | `include/pantalla.h` | `0` = horizontal (por defecto); `2` = girada 180° |
 | `freq_write` | `include/pantalla.h` | 10 MHz, estable en protoboard; subir con cuidado |
