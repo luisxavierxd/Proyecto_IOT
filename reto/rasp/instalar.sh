@@ -30,12 +30,14 @@ bash video/conectar_gopro.sh || echo ">> aviso: no se configuró la Wi-Fi de la 
 echo ">> Stack de Docker (InfluxDB, MySQL, Grafana, Adminer, Web)"
 docker compose up -d --build
 
-echo ">> Servicio ductobot-receptor"
-sed -e "s|__USUARIO__|$USER|g" -e "s|__RASP__|$AQUI|g" ductobot-receptor.service \
-    | sudo tee /etc/systemd/system/ductobot-receptor.service > /dev/null
+for s in ductobot-receptor ductobot-video; do
+    echo ">> Servicio $s"
+    sed -e "s|__USUARIO__|$USER|g" -e "s|__RASP__|$AQUI|g" $s.service \
+        | sudo tee /etc/systemd/system/$s.service > /dev/null
+done
 sudo systemctl daemon-reload
-sudo systemctl enable --now ductobot-receptor
-sudo systemctl restart ductobot-receptor
+sudo systemctl enable --now ductobot-receptor ductobot-video
+sudo systemctl restart ductobot-receptor ductobot-video
 
 IP=$(hostname -I | awk '{print $1}')
 echo
