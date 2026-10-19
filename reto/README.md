@@ -32,7 +32,14 @@ cd ~/Proyecto_IOT/reto/rasp
 
 La primera vez que arranca pide calibrar el touch (tocar 4 flechas).
 
-**3. Ver los datos** (desde la red de la Pi o por Tailscale):
+**3. Ver los datos.** Desde cualquier máquina de la tailnet (Tailscale), con HTTPS:
+
+| Qué | Dirección |
+|---|---|
+| **Dashboard web** | **https://pi5-iot.taila98768.ts.net** |
+| Grafana | https://pi5-iot.taila98768.ts.net:8443 |
+
+Lo publica `rasp/publicar_tailscale.sh` con `tailscale serve` (solo la tailnet, no es público). Desde la red local o por la IP de Tailscale también se entra directo a cada puerto:
 
 | Qué | Dirección | Usuario |
 |---|---|---|

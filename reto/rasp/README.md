@@ -25,7 +25,8 @@ Robot ──ESP-NOW──► boya ──► S3 (tablet) ──USB CH343, JSON─
 | `mysql/init/02_fugas.sql` | Tabla `fugas` (distancia, origen, confianza, TDS, foto) |
 | `mysql/init/01_esquema.sql` | Tablas `telemetria`, `estado_pi`, `eventos` y vistas `resumen_corridas`, `tds_por_metro` |
 | `grafana/provisioning/` | Las dos fuentes de datos y dos dashboards iguales: uno con Influx y otro con MySQL |
-| `instalar.sh` | Instala todo (Docker + servicio del receptor) |
+| `instalar.sh` | Instala todo (Docker + servicios del receptor y del video) |
+| `publicar_tailscale.sh` | Publica la web y Grafana por HTTPS en la tailnet (`tailscale serve`) |
 | `flashear.sh` | Compila y flashea la S3 desde la Pi |
 
 ## Instalar
@@ -49,6 +50,8 @@ Queda corriendo solo al prender la Pi. Log del receptor: `journalctl -u ductobot
 | Adminer (MySQL) | `http://<pi>:8081` |
 
 Si cambia la web: `docker compose up -d --build web`.
+
+**Para toda la tailnet (HTTPS):** `./publicar_tailscale.sh` (lo corre `instalar.sh`) publica la web en `https://<pi>.<tailnet>.ts.net` y Grafana en `:8443` con `tailscale serve`, igual que en ELYOS_ADC. Requisito, una vez: el dueño de la tailnet habilita **Serve / HTTPS Certificates** en la consola de Tailscale. En la Pi de Ductobot: **https://pi5-iot.taila98768.ts.net**.
 
 ## Video y fugas
 

@@ -39,6 +39,9 @@ sudo systemctl daemon-reload
 sudo systemctl enable --now ductobot-receptor ductobot-video
 sudo systemctl restart ductobot-receptor ductobot-video
 
+# Web y Grafana por HTTPS para toda la tailnet (si Serve está habilitado en la tailnet)
+bash publicar_tailscale.sh || echo ">> aviso: no se publicó en Tailscale (habilitar Serve en la consola y correr ./publicar_tailscale.sh)"
+
 IP=$(hostname -I | awk '{print $1}')
 echo
 echo "Listo:"
