@@ -1,7 +1,7 @@
 #pragma once
 // 16-bit i80 pinout for the 5" SSD1963 module + DevKitC-1 (from notes/esp32s3_README.md section 4).
 // Power (working setup, 2026-10-17):
-//   module 5V + LED_A -> buck 5V, with 1000 uF electrolytic + 2.2 uF + 0.22 uF right at the module connector
+//   module 5V + LED_A -> buck 5V, with 1000 uF electrolytic + 2.2 uF right at the module connector
 //                        (without them the buck ripple shows as rolling white bars / unreadable screen)
 //   module 3.3V       -> S3 3V3 (required: without it the logic only gets ~2.3 V through the bus pins)
 //   S3 5V             -> buck or USB; GND common to everything. RD must be wired (ID read).

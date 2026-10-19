@@ -128,10 +128,10 @@ d.add(elm.Label().at((mled[0] - 3.2, y_riel + 0.9)).label("LED_A va directo al 5
 # Capacitores pegados al conector 5V del módulo
 x = m5[0]
 d.add(elm.Dot().at((x, y_riel)))
-for i, (val, tipo) in enumerate([("1000 µF", "electrolítico"), ("2.2 µF", "cerámico"), ("0.22 µF", "cerámico")]):
+for i, (val, tipo) in enumerate([("1000 µF", "electrolítico"), ("2.2 µF", "cerámico")]):
     d.add(elm.Line().at((x, y_riel)).right(2.4).color(ROJO))
     x += 2.4
-    if i < 2:
+    if i < 1:
         d.add(elm.Dot())
     c = elm.Capacitor(polar=True) if i == 0 else elm.Capacitor()
     d.add(c.at((x, y_riel)).down(2).label(f"{val}\n{tipo}", loc="bottom", fontsize=8, ofst=0.15))

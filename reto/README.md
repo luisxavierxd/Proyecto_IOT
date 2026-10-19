@@ -241,7 +241,7 @@ reto/rasp/flashear.sh                                 # si cambió esp32-s3/
 flowchart LR
     lipo["LiPo 3S<br/>12.6 V llena<br/>mantener arriba de 10.5 V"] --> buck["Buck 5 V 3 A"]
     buck --> riel["Riel de 5 V<br/>de la protoboard"]
-    riel --> caps["1000 µF + 2.2 µF + 0.22 µF<br/>pegados al conector"]
+    riel --> caps["1000 µF + 2.2 µF<br/>pegados al conector"]
     caps --> mod["Módulo de pantalla<br/>pines 5V y LED_A"]
     riel --> s3["ESP32-S3<br/>pin 5V"]
     s3 -- "3V3 de la S3" --> mod33["Módulo de pantalla<br/>pin 3.3V, lógica"]

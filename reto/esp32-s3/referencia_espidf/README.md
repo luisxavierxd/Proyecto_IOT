@@ -26,7 +26,7 @@ Modos en `src/main.c`: `PIN_TEST`, `RUN_DIAG`, `RUN_PATTERNS`.
 - En la DevKitC-1 v1.0, GPIO48 también va al LED RGB WS2812: los pulsos de RD lo prenden. Se apaga mandándole 24 bits en cero con CS en alto (`led_off()`).
 - **El pin `5V` del módulo es obligatorio** (alimenta el panel y el backlight), y **el pin `3.3V` del módulo va al 3V3 de la S3** (lógica). Sin el 3.3 V, la lógica solo recibe ~2.3 V por los pines del bus (alimentación parásita).
 - **`LED_A` va al 5 V**: llega directo a un driver boost del backlight. Sin él no prende la luz.
-- **Capacitores en el `5V` del módulo**, pegados al conector: 1000 µF electrolítico + 2.2 µF + 0.22 µF. Sin ellos, el rizo del buck se ve como barras blancas que bajan, o la pantalla ni se distingue.
+- **Capacitores en el `5V` del módulo**, pegados al conector: 1000 µF electrolítico + 2.2 µF. Sin ellos, el rizo del buck se ve como barras blancas que bajan, o la pantalla ni se distingue.
 - **GND común** entre la S3, el módulo, el buck y la Pi. Sin él, el SSD1963 no contesta (lee `0000` en todo el bus).
 - **Resistencia de 4.7 kΩ entre GPIO0 y 3V3**: sin ella, al encender desde el buck la S3 arrancaba en modo descarga (`boot:0x0`).
 - En la protoboard, los rieles pueden estar partidos a la mitad: revisar continuidad (siempre **con todo apagado**).

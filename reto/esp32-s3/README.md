@@ -76,7 +76,7 @@ No usar para otra cosa: GPIO 0 (arranque), 45 y 46 (strapping), 35–37 (los usa
 | Módulo `5V` | 5 V del buck | **Obligatorio**: alimenta el panel y el backlight |
 | Módulo `LED_A` | 5 V del buck, **sin resistencia** | Entra a un driver boost del backlight; sin él no prende la luz |
 | Módulo `3.3V` | 3V3 de la S3 | Lógica del módulo. Sin él la lógica recibe ~2.3 V "parásitos" por los pines del bus y salen líneas |
-| Capacitores en el `5V` del módulo, pegados a su conector | 1000 µF electrolítico + 2.2 µF + 0.22 µF cerámicos, a GND | Sin ellos el rizo del buck se ve como **barras blancas que se mueven** |
+| Capacitores en el `5V` del módulo, pegados a su conector | 1000 µF electrolítico + 2.2 µF cerámico, a GND | Sin ellos el rizo del buck se ve como **barras blancas que se mueven** |
 | GND | común: S3, módulo, buck y Pi | Sin él el bus lee `0000` y el SSD1963 no contesta |
 | Resistencia **4.7 kΩ entre GPIO0 y 3V3** | en la S3 | Sin ella, al encender desde el buck la S3 arrancaba en **modo descarga** |
 | S3 `5V` | 5 V del buck | Es **solo entrada**: el pad `IN-OUT` de la placa está abierto, el 5 V del USB no sale por ahí |
@@ -85,8 +85,7 @@ Los rieles de la protoboard pueden estar **partidos a la mitad**: revisar contin
 
 ```text
 LiPo 3S (12.6 V llena) ──► buck 5 V 3 A ──► riel +5 V ─┬─► módulo 5V ──┬── 1000 µF ── GND
-                                                       │               ├── 2.2 µF  ── GND
-                                                       │               └── 0.22 µF ── GND
+                                                       │               └── 2.2 µF  ── GND
                                                        ├─► módulo LED_A (directo, sin resistencia)
                                                        └─► S3 pin 5V
 
@@ -102,7 +101,7 @@ GND: buck ── S3 ── módulo ── Pi   (todos juntos)
 flowchart LR
     lipo["LiPo 3S<br/>12.6 V llena"] --> buck["Buck 5 V 3 A"]
     buck -- "+5 V" --> riel["Riel +5 V<br/>protoboard"]
-    riel --> caps["Capacitores<br/>1000 µF + 2.2 µF + 0.22 µF"]
+    riel --> caps["Capacitores<br/>1000 µF + 2.2 µF"]
     caps --> m5["Módulo: 5V"]
     riel --> mled["Módulo: LED_A"]
     riel --> s35["S3: pin 5V"]
@@ -188,7 +187,7 @@ flowchart LR
 
     subgraph energia["Alimentación"]
         direction LR
-        buck["Buck 5 V 3 A"]:::pwr -- "con capacitores<br/>1000 µF + 2.2 µF + 0.22 µF" --- m5["5V"]:::mod
+        buck["Buck 5 V 3 A"]:::pwr -- "con capacitores<br/>1000 µF + 2.2 µF" --- m5["5V"]:::mod
         buck -- "directo, sin resistencia" --- led["LED_A"]:::mod
         buck --- s5["5V de la S3"]:::s3
         s33["3V3 de la S3"]:::s3 --- m33["3.3V"]:::mod
@@ -360,7 +359,7 @@ Para conectar datos reales: llenar `estado` desde la boya y poner `USAR_SIMULACI
 |---|---|
 | Pantalla blanca | El SSD1963 no contestó. En el log: `el SSD1963 no contesta`. Revisar 3.3 V del módulo, GND común, cables del bus y RD (GPIO48) |
 | Log: `el SSD1963 no contesta` / ID en `0000` | GND común entre S3, módulo y buck; RD conectado; continuidad de los rieles (con todo apagado) |
-| Barras blancas que se mueven | Faltan o están lejos los capacitores del `5V` del módulo (1000 µF + 2.2 µF + 0.22 µF pegados al conector) |
+| Barras blancas que se mueven | Faltan o están lejos los capacitores del `5V` del módulo (1000 µF + 2.2 µF pegados al conector) |
 | Líneas o colores raros | Falta el pin `3.3V` del módulo; o batería baja (menos de ~10.5 V) |
 | Estática en movimiento | Panel en modo de 24 bits: debe ser 18 bits (`data_width = 0x08` en `pantalla.h`) |
 | Rojo y azul cambiados | `cfg.rgb_order` en `pantalla.h` |
