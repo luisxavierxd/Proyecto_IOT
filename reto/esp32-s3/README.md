@@ -131,6 +131,12 @@ flowchart LR
     gnd["GND común<br/>buck, S3, módulo, Pi"]
 ```
 
+### Esquemático eléctrico
+
+[![Esquemático de la pantalla a la S3](docs/esquematico_pantalla.png)](docs/esquematico_pantalla.svg)
+
+Clic en la imagen para abrir la versión SVG, que se puede ampliar sin perder calidad. Se genera con [`docs/esquematico_pantalla.py`](docs/esquematico_pantalla.py), que usa schemdraw. Si cambia un pin, se edita la lista `FILAS` y se vuelve a correr el script.
+
 ### Diagrama pin a pin: pantalla ↔ S3
 
 Cada renglón es un cable. A la izquierda (azul) está el pin de la S3 y a la derecha (verde) el pin del módulo SSD1963. Los nombres del módulo son los que trae impresos junto al conector. La línea punteada es T_IRQ, que está cableada pero no se usa.
