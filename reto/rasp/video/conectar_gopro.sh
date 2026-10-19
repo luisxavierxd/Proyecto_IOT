@@ -18,6 +18,6 @@ sudo nmcli con delete gopro >/dev/null 2>&1 || true
 sudo nmcli con add type wifi ifname "$IFACE" con-name gopro ssid "$GOPRO_SSID" \
     wifi-sec.key-mgmt wpa-psk wifi-sec.psk "$GOPRO_PASSWORD" \
     ipv4.never-default yes ipv4.ignore-auto-dns yes ipv6.method disabled \
-    connection.autoconnect yes >/dev/null
+    connection.autoconnect yes connection.autoconnect-retries 0 >/dev/null   # reintentar siempre (si la cámara se reinicia)
 echo ">> Conexión 'gopro' en $IFACE ($GOPRO_SSID); se conecta sola cuando la cámara tiene el Wi-Fi prendido"
 sudo nmcli con up gopro >/dev/null 2>&1 && echo ">> conectada" || echo ">> la cámara no está visible ahora (prender Wireless → GoPro App)"
