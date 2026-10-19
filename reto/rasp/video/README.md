@@ -94,14 +94,8 @@ Variables opcionales del servicio: `GOPRO_IP` (10.5.5.9), `VIDEO_PUERTO` (8090),
 
 HERO4 Black con firmware **HD4.02.05**.
 
-1. **Problema:** con las credenciales de fábrica (después de "Reset Wi-Fi", red `GPxxxxxxxx`) la cámara se queda en modo de emparejamiento y **apaga su Wi-Fi a los 3 minutos**. Este firmware no tiene las rutas de emparejamiento, así que no se puede "emparejar" desde la Pi.
-2. **Solución:** ponerle nombre y clave propios desde la Pi, conectada a la red de fábrica en esos 3 minutos:
-
-   ```bash
-   curl "http://10.5.5.9/gp/gpControl/command/wireless/ap/ssid?ssid=ductobot-gopro&pw=<clave-de-8-o-más-caracteres>"
-   ```
-
-   La clave real va en `../.env` como `GOPRO_PASSWORD`, nunca en el repo.
+1. **Problema:** con las credenciales de fábrica (después de "Reset Wi-Fi", red `GPxxxxxxxx`) la cámara se queda en modo de emparejamiento y **apaga su Wi-Fi a los 3 minutos**. Este firmware empareja por Bluetooth, no por HTTP: no se puede emparejar desde la Pi.
+2. **Solución:** emparejarla **con la app GoPro del celular** desde las credenciales de fábrica (paso 4) y ponerle ahí el nombre y la clave. **No** cambiarle el nombre con la API de la Pi (`wireless/ap/ssid`): funciona por un rato, pero la cámara queda "sin emparejar", sigue pidiendo Pair al prender y la app deja de reconocerla (paso 3 para arreglarlo).
 3. **Si se le cambió el nombre por la API y la app ya no la reconoce** ("busca la red de la cámara" aunque ya estés en ella, y no aparece "Reset Wi-Fi" en la cámara): queda a medio configurar. Con la Pi conectada a la cámara (en Pair), regresarle las credenciales de fábrica con el mismo comando: `.../wireless/ap/ssid?ssid=GP<serie>&pw=goprohero` (el SSID de fábrica es `GP` + los últimos 8 dígitos del número de serie de `/gp/gpControl/info`). Luego emparejar con la app desde cero y ponerle ahí el nombre y la clave.
 4. **Emparejarla una vez con la app GoPro del celular** (Wireless → GoPro App → Pair, con el PIN de 4 dígitos). En este firmware el emparejamiento va por **Bluetooth**, no hay comando HTTP para hacerlo desde la Pi (se probaron `gpPair`, `wireless/pair/complete`, `wireless/pin`: todos dan "unknown request" o 404). Sin emparejar, al prenderla otra vez **pide Pair** y apaga el Wi-Fi a los 3 min. Ya emparejada, el Wi-Fi se prende normal (Wireless → GoPro App) y la Pi se conecta sola. Cerrar la app del celular mientras la Pi usa la cámara: transmite a un solo cliente.
 5. En la Pi: `bash conectar_gopro.sh` (lo corre `instalar.sh`). Crea la conexión `gopro` en el adaptador USB con `never-default`: la Pi queda en `10.5.5.100` y el internet sigue por `wlan0`.
