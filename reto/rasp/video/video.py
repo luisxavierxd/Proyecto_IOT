@@ -16,6 +16,7 @@ HTTP (puerto 8090; el dashboard web lo usa a través de su Caddy en /video/...):
   GET  /estado        {"conectada", "fps", "ancho", "alto", "detector", "detecciones", "fotos", "evento"}
   GET  /fotos/<f>.jpg fotos guardadas
   POST /captura       guarda el cuadro actual como foto → {"foto": "<archivo>.jpg"}  (?origen=manual|tds)
+                      sin ?interno=1 (botón de la web) además se anuncia como fuga manual en "evento"
 """
 
 from __future__ import annotations
@@ -219,7 +220,7 @@ class Video:
                 self.ultimo_evento = ahora
                 mejor = max(detecciones, key=lambda d: d["score"])
                 foto = self.guardar_foto("camara")
-                self.evento = {"id": int(time.time() * 1000), "foto": foto, **mejor}
+                self.evento = {"id": int(time.time() * 1000), "foto": foto, "origen": "camara", **mejor}
                 log.info("fuga detectada: %s %.0f%% → %s", mejor["clase"], mejor["score"] * 100, foto)
 
     @staticmethod
@@ -298,9 +299,15 @@ def servidor(video: Video) -> ThreadingHTTPServer:
             if url.path != "/captura":
                 self.send_error(404)
                 return
-            origen = parse_qs(url.query).get("origen", ["manual"])[0]
+            q = parse_qs(url.query)
+            origen = q.get("origen", ["manual"])[0]
             origen = origen if origen in ("manual", "tds", "camara") else "manual"
-            self._json({"foto": video.guardar_foto(origen)})
+            foto = video.guardar_foto(origen)
+            if "interno" not in q:
+                # botón "Marcar fuga" de la web: se anuncia como evento para que el receptor la registre
+                # (cuando el receptor pide la foto, manda ?interno=1 porque él ya la está registrando)
+                video.evento = {"id": int(time.time() * 1000), "foto": foto, "origen": "manual", "clase": "manual", "score": 1.0}
+            self._json({"foto": foto})
 
         def _stream(self) -> None:
             self.send_response(200)

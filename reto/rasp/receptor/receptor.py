@@ -135,7 +135,7 @@ class FuenteSimulada:
 def pedir_foto(origen: str) -> str:
     """Le pide al servicio de video que guarde el cuadro actual; "" si no hay video."""
     try:
-        req = urllib.request.Request(f"{VIDEO_URL}/captura?origen={origen}", method="POST")
+        req = urllib.request.Request(f"{VIDEO_URL}/captura?origen={origen}&interno=1", method="POST")
         with urllib.request.urlopen(req, timeout=1) as r:
             return json.loads(r.read()).get("foto", "")
     except (OSError, ValueError):
@@ -158,7 +158,8 @@ class Receptor:
         self.fugas = 0
         self.ultima_fuga_m: float | None = None
         self.ultima_por_origen: dict[str, float] = {}
-        self.evento_video: int | None = None  # id del último evento de la cámara ya registrado
+        self.evento_video: int | None = None  # id del último evento de video ya registrado
+        self.inicio_ms = int(time.time() * 1000)  # los ids de evento son la hora en ms
 
     def linea(self, texto: str) -> None:
         if not texto.startswith("{"):
@@ -211,16 +212,15 @@ class Receptor:
 
     # ─── Fugas ───
     def revisar_video(self, video: dict) -> None:
-        """Si el servicio de video anunció un evento nuevo (detección de fuga), se registra."""
+        """Si el servicio de video anunció un evento nuevo (detección o botón de la web), se registra."""
         ev = video.get("evento")
         if not ev:
             return
-        if self.evento_video is None and self.mensajes == 0:
-            self.evento_video = ev["id"]  # evento de antes de arrancar el receptor: no es de esta corrida
-            return
+        if ev["id"] < self.inicio_ms:
+            return  # evento de antes de arrancar el receptor: no es de esta corrida
         if ev["id"] != self.evento_video:
             self.evento_video = ev["id"]
-            self.registrar_fuga("camara", float(ev.get("score", 0)), ev.get("foto", ""))
+            self.registrar_fuga(ev.get("origen", "camara"), float(ev.get("score", 0)), ev.get("foto", ""))
 
     def registrar_fuga(self, origen: str, confianza: float, foto: str | None = None) -> None:
         d = self.distancia
