@@ -45,6 +45,7 @@ PUERTO_UDP = 8554
 PUERTO_HTTP = int(os.environ.get("VIDEO_PUERTO", "8090"))
 ANCHO, ALTO, FPS = 432, 240, 15
 SIN_CUADROS_S = 5.0          # sin video este tiempo → se reinicia la transmisión
+PRIMER_CUADRO_S = 15.0       # al pedirla, ffmpeg tarda unos segundos en analizar el stream y esperar un cuadro clave
 MODELO = Path(os.environ.get("MODELO", AQUI.parent / "modelos" / "fugas_edgetpu.tflite"))
 ETIQUETAS = Path(os.environ.get("ETIQUETAS", AQUI.parent / "modelos" / "etiquetas.txt"))
 UMBRAL = float(os.environ.get("UMBRAL", "0.5"))
@@ -152,6 +153,7 @@ class Video:
         self.cuadro: Image.Image | None = None
         self.numero = 0
         self.ultimo_cuadro = 0.0
+        self.inicio_intento = 0.0
         self.fps = 0.0
         self.detecciones: list[dict] = []
         self.evento: dict | None = None
@@ -163,6 +165,12 @@ class Video:
     def conectada(self) -> bool:
         return time.monotonic() - self.ultimo_cuadro < SIN_CUADROS_S
 
+    def _atorado(self) -> bool:
+        ahora = time.monotonic()
+        if self.ultimo_cuadro < self.inicio_intento:  # todavía no llega el primer cuadro de este intento
+            return ahora - self.inicio_intento > PRIMER_CUADRO_S
+        return ahora - self.ultimo_cuadro > SIN_CUADROS_S
+
     def correr(self) -> None:
         while True:
             if not iniciar_transmision():
@@ -170,16 +178,17 @@ class Video:
                 continue
             self.proc = subprocess.Popen(
                 ["ffmpeg", "-hide_banner", "-loglevel", "error", "-fflags", "nobuffer", "-flags", "low_delay",
+                 "-probesize", "500000", "-analyzeduration", "1000000",
                  "-i", f"udp://0.0.0.0:{PUERTO_UDP}?overrun_nonfatal=1&fifo_size=5000000",
                  "-vf", f"scale={ANCHO}:{ALTO},fps={FPS}", "-f", "rawvideo", "-pix_fmt", "rgb24", "pipe:1"],
                 stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
             log.info("transmisión pedida; esperando video")
-            self.ultimo_cuadro = time.monotonic()  # margen para el primer cuadro
+            self.inicio_intento = time.monotonic()
             self._leer(self.proc)
             self.proc.kill()
             self.proc.wait()
             self.fps = 0.0
-            log.warning("sin video por %.0f s: reiniciando la transmisión", SIN_CUADROS_S)
+            log.warning("sin video: reiniciando la transmisión")
 
     def _leer(self, proc: subprocess.Popen) -> None:
         tam = ANCHO * ALTO * 3
@@ -200,7 +209,7 @@ class Video:
                 self.detecciones = detecciones
                 self.cond.notify_all()
             ahora = time.monotonic()
-            if n_fps == 0 and self.fps == 0:
+            if self.ultimo_cuadro < self.inicio_intento:
                 log.info("video recibido")
             self.ultimo_cuadro = ahora
             n_fps += 1
@@ -226,7 +235,7 @@ class Video:
         """Si ffmpeg se queda esperando datos que no llegan, lo mata para reiniciar la transmisión."""
         while True:
             time.sleep(1)
-            if self.proc and self.proc.poll() is None and not self.conectada:
+            if self.proc and self.proc.poll() is None and self._atorado():
                 self.proc.kill()
 
     def guardar_foto(self, origen: str) -> str:
