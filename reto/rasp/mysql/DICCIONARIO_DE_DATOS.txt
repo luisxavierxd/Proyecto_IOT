@@ -1,0 +1,158 @@
+DUCTOBOT - DICCIONARIO DE DATOS DE LA BASE MySQL (base "ductobot")
+====================================================================
+
+Qué guarda cada tabla y qué significa cada columna (atributo).
+Las tablas se crean con mysql/init/01_esquema.sql y mysql/init/02_fugas.sql.
+Quien escribe en todas es el receptor de la Pi (rasp/receptor/receptor.py).
+
+Cómo llegan los datos:
+  boya (ESP32) --radio ESP-NOW--> tablet (ESP32-S3) --cable USB--> Raspberry Pi --> MySQL e InfluxDB
+
+Notas generales
+---------------
+- Todas las horas (columna ts) están en UTC: en la Ciudad de México hay que restar 6 horas.
+- DATETIME(3) = fecha y hora con milisegundos, por ejemplo 2026-10-21 02:18:35.943.
+- UNSIGNED = solo números positivos.
+- TINYINT(1) se usa como sí/no: 1 = sí, 0 = no.
+- FLOAT = número con decimales.
+- NULL = no llegó ese dato (por ejemplo, la boya no mandó ese valor).
+- Una "corrida" es una sesión de trabajo: empieza cada vez que arranca el receptor
+  (al prender la Pi, al reiniciar el servicio o al flashear la tablet).
+  Su nombre es la fecha y hora de inicio con el formato AAAAMMDD-HHMMSS, por ejemplo 20261020-203955,
+  en hora local de la Pi. Sirve para separar un recorrido de otro.
+
+
+TABLA telemetria
+----------------
+Una fila cada 500 ms con los datos de la boya, tal como los reenvía la tablet.
+
+id            BIGINT UNSIGNED   Número de fila. Lo pone MySQL solo y sube de 1 en 1 (llave primaria).
+ts            DATETIME(3)       Hora en que el dato llegó a la Pi (UTC).
+corrida       VARCHAR(32)       Corrida a la que pertenece la fila (ver notas generales).
+seq           INT UNSIGNED      Número de secuencia del paquete de la boya. La boya numera cada paquete
+                                que manda por radio: 1, 2, 3... uno cada 500 ms. Sirve para:
+                                  - Saber si se perdieron paquetes: si después del 120 llega el 123,
+                                    se perdieron el 121 y el 122 (de ahí sale perdidas_pct).
+                                  - Saber si la boya se reinició: seq vuelve a empezar desde 1.
+                                  - Saber si la boya dejó de transmitir: el mismo seq se repite en
+                                    varias filas seguidas (la tablet sigue mandando cada 500 ms el
+                                    último dato que recibió; en esas filas boya_ok = 0).
+                                "INT UNSIGNED" solo es el tipo de dato: entero positivo de 32 bits
+                                (llega hasta 4 294 967 295, unos 68 años a 2 paquetes por segundo).
+boya_ok       TINYINT(1)        1 = la tablet recibió un paquete de la boya en los últimos 2 s.
+                                0 = la boya no se oye (apagada, reiniciándose o fuera de alcance);
+                                en ese caso los valores de la fila son los últimos que se recibieron.
+distancia_m   FLOAT             Distancia recorrida por la boya dentro del tubo, en metros, desde que
+                                arrancó o desde el último reinicio de distancia. Se calcula con el
+                                acelerómetro (MPU6050), así que acumula error con el tiempo.
+velocidad_ms  FLOAT             Velocidad de la boya en metros por segundo.
+rumbo_deg     FLOAT             Hacia dónde apunta la boya según la brújula (magnetómetro QMC5883L),
+                                en grados: 0 = norte, 90 = este, 180 = sur, 270 = oeste.
+tds_ppm       FLOAT             Sólidos disueltos en el agua (TDS), en partes por millón, medidos con la
+                                sonda TDS. Agua de la llave: ~100-400 ppm. Si sube mucho puede haber
+                                una fuga o entrada de tierra.
+alarma        TINYINT(1)        1 = el TDS pasó de 900 ppm (agua muy sucia).
+rssi_dbm      SMALLINT          Fuerza de la señal de radio de la boya que recibe la tablet, en dBm.
+                                Siempre es negativo: -40 es excelente, -70 buena, -85 o menos mala.
+perdidas_pct  FLOAT             Porcentaje de paquetes de la boya que no llegaron (promedio reciente),
+                                calculado con los huecos en seq. 0 = no se pierde nada.
+
+Nota: InfluxDB guarda además el campo "simulado" (no está en MySQL): 0 = todos los sensores son
+reales; 1 = movimiento simulado, 2 = TDS simulado, 3 = los dos. Se simula un sensor solo si no
+contesta al prender la boya.
+
+
+TABLA estado_pi
+---------------
+Una fila cada segundo con el estado de la Raspberry Pi. Es lo mismo que la Pi le manda a la tablet
+para que lo muestre en pantalla.
+
+id              BIGINT UNSIGNED  Número de fila (automático, llave primaria).
+ts              DATETIME(3)      Hora de la medición (UTC).
+corrida         VARCHAR(32)      Corrida a la que pertenece la fila.
+temp_cpu        FLOAT            Temperatura del procesador de la Pi en °C. Arriba de 80 °C se frena sola.
+internet        TINYINT(1)       1 = la Pi tiene internet.
+tailscale       TINYINT(1)       1 = la Pi está conectada a Tailscale (la red privada del equipo,
+                                 por donde se abre el dashboard web).
+gopro           TINYINT(1)       1 = está llegando video de la GoPro.
+coral           TINYINT(1)       1 = el acelerador Coral USB (para la inteligencia artificial) está conectado.
+fps_inferencia  FLOAT            Cuadros de video por segundo que se están procesando.
+detecciones     INT              Cuántas posibles fugas ve el detector en el cuadro actual
+                                 (0 mientras no haya modelo de inteligencia artificial).
+
+
+TABLA eventos
+-------------
+Una fila cada vez que alguien toca un botón en la pantalla de la tablet.
+
+id       BIGINT UNSIGNED  Número de fila (automático, llave primaria).
+ts       DATETIME(3)      Hora en que se tocó el botón (UTC).
+corrida  VARCHAR(32)      Corrida a la que pertenece.
+boton    VARCHAR(16)      Qué botón se tocó:
+                            estado     = regresar a la pantalla Estado
+                            captura    = "Marcar fuga" (además crea una fila en la tabla fugas)
+                            deteccion  = prender o apagar el detector
+                            luz        = prender o apagar la luz de la boya
+                            detener    = botón Detener (todavía no hace nada)
+activo   TINYINT(1)       Para los botones de prender/apagar (deteccion, luz): 1 = quedó prendido,
+                          0 = quedó apagado. En los demás botones siempre es 0.
+
+
+TABLA fugas
+-----------
+Una fila por cada fuga encontrada: dónde está, cómo se encontró y su foto.
+
+id           BIGINT UNSIGNED  Número de fila (automático, llave primaria).
+ts           DATETIME(3)      Hora en que se registró la fuga (UTC).
+corrida      VARCHAR(32)      Corrida en la que se encontró.
+origen       VARCHAR(8)       Cómo se encontró:
+                                camara = la vio el detector de inteligencia artificial en el video
+                                tds    = el TDS pasó de 900 ppm (se vuelve a contar hasta que baje
+                                         de 850 ppm y suba otra vez)
+                                manual = alguien tocó "Marcar fuga" en la tablet o en la web
+distancia_m  FLOAT            En qué metro del tubo está la fuga: la distancia de la boya en ese momento.
+confianza    FLOAT            Qué tan seguro está el detector, de 0 a 1 (0.87 = 87 %).
+                              Para tds y manual siempre es 1.
+tds_ppm      FLOAT            TDS que había en ese momento, en ppm.
+foto         VARCHAR(64)      Nombre del archivo de la foto tomada en ese momento con la GoPro.
+                              Las fotos están en la Pi en rasp/video/fotos/ y se ven en la web en
+                              /video/fotos/<nombre>. Vacío si no había video.
+
+
+VISTAS (consultas guardadas; se leen como si fueran tablas)
+-----------------------------------------------------------
+
+resumen_corridas  Una fila por corrida, sacada de la tabla telemetria:
+    corrida              nombre de la corrida
+    inicio               hora de la primera fila
+    fin                  hora de la última fila
+    distancia_m          distancia máxima que recorrió la boya
+    tds_promedio         TDS promedio en ppm
+    tds_max              TDS más alto en ppm
+    muestras_en_alarma   cuántas filas tuvieron alarma = 1 (cada fila son 0.5 s)
+    muestras             cuántas filas tiene la corrida
+
+tds_por_metro     El TDS por cada metro de tubo (solo filas con boya_ok = 1):
+    corrida              nombre de la corrida
+    metro                metro del tubo (0 = de 0 a 1 m, 1 = de 1 a 2 m, ...)
+    tds_promedio         TDS promedio en ese metro, en ppm
+    tds_max              TDS más alto en ese metro, en ppm
+
+
+CONSULTAS DE EJEMPLO
+--------------------
+-- Las últimas 10 lecturas de la boya
+SELECT ts, seq, boya_ok, distancia_m, rumbo_deg, tds_ppm FROM telemetria ORDER BY id DESC LIMIT 10;
+
+-- Paquetes perdidos en una corrida: huecos en seq (solo vale si la boya no se reinició en esa corrida)
+SELECT MAX(seq) - MIN(seq) + 1 - COUNT(DISTINCT seq) AS perdidos
+FROM telemetria WHERE corrida = '20261020-203955' AND boya_ok = 1;
+
+-- Todas las fugas de una corrida, en orden por metro
+SELECT distancia_m, origen, confianza, tds_ppm, foto FROM fugas
+WHERE corrida = '20261020-203955' ORDER BY distancia_m;
+
+-- Resumen de cada corrida
+SELECT * FROM resumen_corridas ORDER BY inicio DESC;
+
+(Las consultas se pueden correr en Adminer: http://<pi>:8081, servidor "mysql", base "ductobot".)

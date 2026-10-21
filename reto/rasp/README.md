@@ -109,6 +109,7 @@ flowchart LR
 | `modelos/` | Modelo del detector (no viene en el repo); ver [`modelos/README.md`](modelos/README.md) |
 | `mysql/init/01_esquema.sql` | Tablas `telemetria`, `estado_pi`, `eventos`; vistas `resumen_corridas`, `tds_por_metro` |
 | `mysql/init/02_fugas.sql` | Tabla `fugas` |
+| `mysql/DICCIONARIO_DE_DATOS.txt` | Qué significa cada columna de cada tabla, con consultas de ejemplo |
 | `grafana/provisioning/` | Fuentes de datos (InfluxDB y MySQL) y los dos dashboards |
 | `web/` | Dashboard web propio (React + Caddy) |
 
