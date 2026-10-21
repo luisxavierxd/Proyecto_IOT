@@ -1,26 +1,28 @@
 // Ductobot — boya: lee los sensores y manda un PaqueteBoya a la tablet por ESP-NOW cada 500 ms.
 //
-// Mientras un sensor no esté conectado, su valor se simula y se marca en PaqueteBoya::simulado,
+// Sensores (sensores.cpp): MPU6050 + HMC5883L/QMC5883L por I2C y sonda TDS analógica.
+// Si un sensor no contesta al arrancar, su valor se simula y se marca en PaqueteBoya::simulado,
 // para que la tablet, la Pi y la web sepan que ese dato no es real.
-// Al arrancar se escanea el bus I2C y se imprime qué encontró (sirve para saber qué IMU está cableada).
+// Al arrancar se escanea el bus I2C y se imprime qué encontró y en qué nivel están SDA y SCL.
 #include <Arduino.h>
 #include <WiFi.h>
 #include <Wire.h>
 #include <esp_now.h>
 #include <esp_wifi.h>
 #include "paquete_boya.h"
+#include "sensores.h"
 
 #define PERIODO_MS 500
 #define PIN_SDA 21
 #define PIN_SCL 22
 #define PIN_TDS 34          // ADC1 (solo entrada); el ADC2 no sirve con el radio prendido
 #define PIN_LUZ 2           // por ahora el LED azul de la DevKit; después el MOSFET de la luz
-#define TDS_CONECTADO 0     // 1 = leer la sonda TDS en PIN_TDS
+#define TDS_CONECTADO 1     // 0 = simular el TDS (sin sonda)
 #define TDS_ALARMA 900      // ppm
 
 static const uint8_t BROADCAST[6] = {0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF};
 static PaqueteBoya p = {};
-static float distancia = 0;
+static float distancia_sim = 0;
 static volatile bool pedir_reinicio = false;
 
 // ── I2C: qué hay conectado ──────────────────────────────────────────────────
@@ -37,11 +39,17 @@ static const char *que_es(uint8_t dir)
     }
 }
 
-static int escanear_i2c()
+static int escanear_i2c(int sda, int scl)
 {
-    Wire.begin(PIN_SDA, PIN_SCL);
+    // Con el bus libre, SDA y SCL están en 1 (los módulos traen resistencias pull-up). Un 0 = cable a GND o módulo trabado
+    pinMode(sda, INPUT);
+    pinMode(scl, INPUT);
+    delay(2);
+    Serial.printf("i2c: niveles en reposo SDA(%d)=%d SCL(%d)=%d\n", sda, digitalRead(sda), scl, digitalRead(scl));
+
+    Wire.begin(sda, scl, 100000);
+    Wire.setTimeOut(10);
     int n = 0;
-    Serial.printf("i2c: escaneando SDA=%d SCL=%d\n", PIN_SDA, PIN_SCL);
     for (uint8_t dir = 1; dir < 127; dir++) {
         Wire.beginTransmission(dir);
         if (Wire.endTransmission() == 0) {
@@ -49,7 +57,8 @@ static int escanear_i2c()
             n++;
         }
     }
-    if (!n) Serial.println("i2c: no hay nada conectado");
+    if (!n) Serial.printf("i2c: nada con SDA=%d SCL=%d\n", sda, scl);
+    Wire.end();
     return n;
 }
 
@@ -89,31 +98,23 @@ static void iniciar_espnow()
                   mac[1], mac[2], mac[3], mac[4], mac[5]);
 }
 
-// ── Sensores ────────────────────────────────────────────────────────────────
-// Movimiento simulado (falta la IMU): avanza ~0.3 m/s y el rumbo oscila alrededor del este
+// ── Valores simulados (solo para el sensor que falte) ───────────────────────
 static void simular_movimiento(float dt)
 {
     uint32_t t = millis();
     p.velocidad_ms = 0.3f + 0.08f * sinf(t / 2500.0f);
-    distancia += p.velocidad_ms * dt;
-    p.rumbo_deg = fmodf(90 + 35 * sinf(t / 7000.0f) + 360, 360);
-    p.simulado |= SIM_MOVIMIENTO;
+    distancia_sim += p.velocidad_ms * dt;
+    p.distancia_m = distancia_sim;
+    if (!lect.mag_ok) p.rumbo_deg = fmodf(90 + 35 * sinf(t / 7000.0f) + 360, 360);
 }
 
-static float leer_tds()
+static float simular_tds(float distancia)
 {
-#if TDS_CONECTADO
-    // Sonda TDS analógica (tipo DFRobot): voltaje → ppm con la curva del fabricante, sin compensar temperatura
-    float v = analogReadMilliVolts(PIN_TDS) / 1000.0f;
-    return (133.42f * v * v * v - 255.86f * v * v + 857.39f * v) * 0.5f;
-#else
-    // Simulada: agua normal ~250 ppm con una zona sucia entre 6 y 9 m de cada vuelta de 15 m
+    // agua normal ~250 ppm con una zona sucia entre 6 y 9 m de cada 15 m
     float d = fmodf(distancia, 15);
     float tds = 250 + 40 * sinf(d * 0.8f) + random(-15, 15);
     if (d > 6 && d < 9) tds += 750 * sinf((d - 6) / 3 * PI);
-    p.simulado |= SIM_TDS;
     return tds;
-#endif
 }
 
 void setup()
@@ -123,7 +124,9 @@ void setup()
     Serial.println("\n=== Ductobot boya ===");
     pinMode(PIN_LUZ, OUTPUT);
     digitalWrite(PIN_LUZ, LOW);
-    escanear_i2c();
+    if (!escanear_i2c(PIN_SDA, PIN_SCL) && escanear_i2c(PIN_SCL, PIN_SDA))
+        Serial.println("i2c: >>> SDA y SCL estan CRUZADOS: intercambiar los cables 21 y 22");
+    sensores_iniciar(PIN_SDA, PIN_SCL, TDS_CONECTADO ? PIN_TDS : -1);
     iniciar_espnow();
     p.magia = MAGIA_DUCTOBOT;
     p.version = VERSION_PAQUETE;
@@ -133,9 +136,10 @@ void setup()
 void loop()
 {
     static uint32_t anterior = millis(), ultimo_log = 0;
+    sensores_actualizar();
     uint32_t ahora = millis();
     if (ahora - anterior < PERIODO_MS) {
-        delay(5);
+        delay(1);
         return;
     }
     float dt = (ahora - anterior) / 1000.0f;
@@ -143,13 +147,27 @@ void loop()
 
     if (pedir_reinicio) {
         pedir_reinicio = false;
-        distancia = 0;
+        sensores_reiniciar_distancia();
+        distancia_sim = 0;
         Serial.println("distancia reiniciada");
     }
+
     p.simulado = 0;
-    simular_movimiento(dt);
-    p.distancia_m = distancia;
-    p.tds_ppm = leer_tds();
+    if (lect.imu_ok) {
+        p.distancia_m = lect.distancia_m;
+        p.velocidad_ms = lect.velocidad_ms;
+    } else {
+        simular_movimiento(dt);
+        p.simulado |= SIM_MOVIMIENTO;
+    }
+    if (lect.mag_ok) p.rumbo_deg = lect.rumbo_deg;
+    else p.simulado |= SIM_MOVIMIENTO;
+    if (lect.tds_ok) {
+        p.tds_ppm = lect.tds_ppm;
+    } else {
+        p.tds_ppm = simular_tds(p.distancia_m);
+        p.simulado |= SIM_TDS;
+    }
     p.alarma = p.tds_ppm > TDS_ALARMA;
     p.seq++;
     p.uptime_ms = ahora;
@@ -157,8 +175,9 @@ void loop()
 
     if (ahora - ultimo_log >= 2000) {
         ultimo_log = ahora;
-        Serial.printf("seq=%lu dist=%.2f m vel=%.2f rumbo=%.0f tds=%.0f alarma=%d luz=%d sim=0x%02X\n",
-                      (unsigned long)p.seq, p.distancia_m, p.velocidad_ms, p.rumbo_deg, p.tds_ppm, p.alarma,
-                      p.luz, p.simulado);
+        Serial.printf("seq=%lu dist=%.2f m vel=%.2f rumbo=%.0f%s tds=%.0f ppm (%.0f mV) a=%.2f,%.2f,%.2f g luz=%d sim=0x%02X\n",
+                      (unsigned long)p.seq, p.distancia_m, p.velocidad_ms, p.rumbo_deg,
+                      lect.mag_ok && !lect.mag_calibrado ? " (sin calibrar)" : "", p.tds_ppm, lect.tds_mv, lect.ax,
+                      lect.ay, lect.az, p.luz, p.simulado);
     }
 }
