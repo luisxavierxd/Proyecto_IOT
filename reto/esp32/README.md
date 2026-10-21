@@ -2,11 +2,11 @@
 
 **Propósito:** el ESP32 que va dentro de la boya. Lee los sensores (IMU y TDS) y manda un paquete a la tablet por **ESP-NOW** cada 500 ms. La tablet le contesta con comandos (luz).
 
-**Estado:** el enlace por radio con la tablet funciona y está probado de punta a punta (boya → S3 → Pi → InfluxDB/MySQL → web), con RSSI de -53 a -65 dBm y 0 % de pérdidas en la mesa. **Los sensores todavía se simulan**: en el ESP32 no hay nada cableado (el escaneo I2C no encuentra nada). Cada paquete lleva bits que dicen qué valores son simulados, y la tablet y la web lo avisan.
+**Estado:** el enlace por radio con la tablet funciona y está probado de punta a punta (boya → S3 → Pi → InfluxDB/MySQL → web), con RSSI de -53 a -65 dBm y 0 % de pérdidas en la mesa. Los **tres sensores ya son reales** (MPU6050, magnetómetro QMC5883L y sonda TDS). Si uno no contesta al arrancar, su valor se simula y el paquete lo marca, y la tablet y la web lo avisan.
 
 | | |
 |---|---|
-| Entradas | IMU por I2C (pendiente), sonda TDS analógica (pendiente), comandos de la tablet por ESP-NOW |
+| Entradas | MPU6050 y QMC5883L por I2C, sonda TDS analógica (TDS Meter v1.0), comandos de la tablet por ESP-NOW |
 | Salidas | `PaqueteBoya` por ESP-NOW cada 500 ms, LED/luz en GPIO2, log por el USB |
 | Depende de | ESP32 DevKit (ESP32-D0WD-V3, USB CP210x), Arduino core 3.x de pioarduino |
 
@@ -47,6 +47,12 @@ El formato está en [`include/paquete_boya.h`](include/paquete_boya.h). **Ese ar
 
 Comandos de la tablet (`ComandoBoya`): `CMD_LUZ` (valor 1/0) y `CMD_REINICIAR_DISTANCIA`.
 
+## Esquemático eléctrico
+
+[![Esquemático de la boya](docs/esquematico_boya.png)](docs/esquematico_boya.svg)
+
+Clic en la imagen para abrir la versión SVG. Se genera con [`docs/esquematico_boya.py`](docs/esquematico_boya.py), que usa schemdraw, igual que el de la tablet. Supone que los tres módulos se alimentan del 3V3 de la DevKit; la placa del TDS también acepta 5 V.
+
 ## Pines
 
 | GPIO | Para qué | Nota |
@@ -66,8 +72,8 @@ flowchart LR
         v33["3V3"]
         gnd["GND"]
     end
-    imu["IMU 9 ejes<br/>pendiente"]
-    tds["Sonda TDS<br/>pendiente"]
+    imu["MPU6050 + QMC5883L<br/>I2C"]
+    tds["TDS Meter v1.0"]
     luz["LED / MOSFET de la luz"]
     g21 --- imu
     g22 --- imu
