@@ -4,11 +4,11 @@
 
 **Tablero de tareas:** https://github.com/users/luisxavierxd/projects/5
 
-**Estado:** la tablet (ESP32-S3), la Raspberry Pi (bases de datos, Grafana, web, video de la GoPro) y el registro de fugas funcionan. Los **sensores de la boya todavía se simulan** dentro de la S3, porque el ESP32 de la boya (`esp32/`) no existe aún. El detector de fugas por cámara espera su modelo.
+**Estado:** la tablet (ESP32-S3), la Raspberry Pi (bases de datos, Grafana, web, video de la GoPro) y el registro de fugas funcionan. El ESP32 de la boya (`esp32/`) ya manda sus datos a la tablet por ESP-NOW, pero **sus sensores todavía se simulan** (falta cablear la IMU y la sonda TDS); cada paquete dice qué valores son simulados y la tablet y la web lo avisan. El detector de fugas por cámara espera su modelo.
 
 | | |
 |---|---|
-| Entradas | sensores de la boya (hoy simulados en la S3); video de la GoPro HERO4 por Wi-Fi; toques en la pantalla de la tablet y en la web |
+| Entradas | sensores de la boya (hoy simulados en el ESP32 de la boya); video de la GoPro HERO4 por Wi-Fi; toques en la pantalla de la tablet y en la web |
 | Salidas | pantalla de la tablet; InfluxDB y MySQL en la Pi; Grafana y dashboard web por HTTPS en la tailnet; fotos de cada fuga |
 | Depende de | Raspberry Pi 5 con Docker y Tailscale; ESP32-S3 N16R8 + módulo SSD1963 de 5"; batería LiPo 3S con buck de 5 V; GoPro HERO4 Black; Coral USB |
 
@@ -20,7 +20,7 @@ Ductobot tiene tres partes que se pasan los datos en cadena (solo hay **dos ESP3
 2. **La tablet** es una ESP32-S3 con una pantalla táctil de 5" que el operador tiene en la superficie, junto con la Pi. Muestra los datos de la boya y el estado de la Pi, y tiene botones (por ejemplo **Marcar fuga**). Se conecta a la Pi con un cable USB y le pasa todo lo que recibe.
 3. **La Raspberry Pi 5** es el "servidor": guarda los datos en dos bases (InfluxDB y MySQL), recibe el video de la GoPro, lo pasa por un detector en el Coral y publica dos páginas: **Grafana** y un **dashboard web propio**. Por **Tailscale** (una red privada tipo VPN) cualquier compañero las abre desde su laptop o celular, esté donde esté.
 
-Mientras no exista la boya, la S3 se inventa sus datos con un ciclo de 60 s (avanza a ~0.3 m/s, pasa por una zona de agua sucia entre 6 y 9 m y la boya "se pierde" unos segundos). Todo lo que viene después de la S3 es real.
+Mientras no estén cableados la IMU y la sonda TDS, el ESP32 de la boya se inventa esos valores (avanza a ~0.3 m/s y pasa por una zona de agua sucia entre 6 y 9 m de cada 15 m) y los marca como simulados. El enlace por radio, la tablet, la Pi y la web ya son reales.
 
 ## Sistema completo
 
@@ -30,7 +30,7 @@ flowchart LR
         mag["Magnetómetro<br/>brújula"]
         acc["Acelerómetro"]
         tdss["Sensor TDS"]
-        espboya["ESP32 de la boya<br/>reto/esp32/, pendiente"]
+        espboya["ESP32 de la boya<br/>reto/esp32/"]
         gopro["GoPro HERO4 Black<br/>su propia Wi-Fi, 10.5.5.9"]
     end
     subgraph tablet["Tablet, en la superficie"]
@@ -55,7 +55,8 @@ flowchart LR
     mag --> espboya
     acc --> espboya
     tdss --> espboya
-    espboya -. "ESP-NOW, pendiente<br/>hoy se simula en la S3" .-> s3
+    espboya -- "ESP-NOW, canal 1<br/>cada 500 ms" --> s3
+    s3 -. "comandos: luz" .-> espboya
     s3 -- "bus paralelo 16 bits" --> lcd
     lcd -- "touch por SPI" --> s3
     s3 -- "USB del CH343<br/>JSON por línea, 115200" --> rx
@@ -79,9 +80,10 @@ flowchart LR
 
 | Parte | Hoy | Dónde |
 |---|---|---|
-| Rumbo, velocidad, distancia, TDS | **Simulado** (ciclo de 60 s) | `esp32-s3/src/simulacion.cpp` (`USAR_SIMULACION 1`) |
-| Enlace con la boya (RSSI, pérdidas, "boya sin señal") | **Simulado** | igual |
-| ESP32 de la boya | **No existe todavía** | `esp32/` (pendiente) |
+| Rumbo, velocidad, distancia | **Simulado en la boya** (falta la IMU; el escaneo I2C al arrancar dice qué hay) | `esp32/src/main.cpp` |
+| TDS | **Simulado en la boya** (falta la sonda; `TDS_CONECTADO 1` para leerla) | `esp32/src/main.cpp` |
+| Enlace con la boya por ESP-NOW (RSSI, pérdidas, "boya sin señal") | Real | `esp32/`, `esp32-s3/src/enlace_boya.cpp` |
+| ESP32 de la boya | Real (DevKit con CP210x) | `esp32/` |
 | Medidor de batería | No hay | — |
 | Pantalla, touch, botones de la tablet | Real | `esp32-s3/` |
 | Enlace USB S3 ↔ Pi | Real | `esp32-s3/src/enlace_pi.cpp`, `rasp/receptor/` |
@@ -99,14 +101,14 @@ Desde que el sensor mide hasta que la gráfica se mueve en el navegador pasa alr
 
 ```mermaid
 sequenceDiagram
-    participant SEN as Sensores de la boya
+    participant SEN as ESP32 de la boya
     participant S3 as Tablet ESP32-S3
     participant RX as receptor.py en la Pi
     participant INF as InfluxDB
     participant MY as MySQL
     participant WEB as Web con Caddy
     participant NAV as Navegador
-    SEN->>S3: rumbo, distancia, velocidad, TDS<br/>hoy: simulacion.cpp cada 250 ms
+    SEN->>S3: PaqueteBoya por ESP-NOW cada 500 ms<br/>rumbo, distancia, velocidad, TDS, bits de simulado
     S3->>S3: guarda en estado y redibuja la pantalla
     S3->>RX: línea JSON t=tel cada 500 ms
     RX->>INF: punto telemetria, tags corrida y equipo
@@ -164,13 +166,13 @@ sequenceDiagram
 
 | Carpeta | Dispositivo | Qué hace | Estado |
 |---|---|---|---|
-| [`esp32-s3/`](esp32-s3/README.md) | ESP32-S3 N16R8 + pantalla SSD1963 800×480 con touch | Dashboard táctil; reenvía la telemetría a la Pi | Funciona (sensores simulados) |
+| [`esp32-s3/`](esp32-s3/README.md) | ESP32-S3 N16R8 + pantalla SSD1963 800×480 con touch | Dashboard táctil; recibe a la boya por ESP-NOW y la reenvía a la Pi | Funciona |
 | [`esp32-s3/referencia_espidf/`](esp32-s3/referencia_espidf/README.md) | la misma S3 | Primera versión en ESP-IDF y los hallazgos del hardware | Solo referencia |
 | [`rasp/`](rasp/README.md) | Raspberry Pi 5 (Ubuntu 24.04) | Receptor, InfluxDB, MySQL, Grafana, web, video, flasheo de la S3 | Instalado en `pi5-iot` |
 | [`rasp/web/`](rasp/web/README.md) | (corre en la Pi, en Docker) | Dashboard web propio | Funciona |
 | [`rasp/video/`](rasp/video/README.md) | (corre en la Pi) | Video de la GoPro, detector, fotos | Funciona (sin modelo) |
 | [`rasp/modelos/`](rasp/modelos/README.md) | — | Dónde va el modelo del detector | Sin modelo |
-| `esp32/` | ESP32 de la boya | Leer sensores y mandarlos por ESP-NOW a la tablet | Pendiente |
+| [`esp32/`](esp32/README.md) | ESP32 de la boya | Leer sensores y mandarlos por ESP-NOW a la tablet | Enlace listo, sensores simulados |
 
 ## Arranque rápido
 
@@ -264,7 +266,7 @@ En las pruebas, la Pi también se alimentó de la misma LiPo. Un solo buck de 5 
 |---|---|
 | Rayas en la pantalla, Wi-Fi que se cae y la Pi no contesta, todo a la vez | Batería baja (menos de ~10.5 V) o fuente débil. `vcgencmd get_throttled` en la Pi |
 | La tablet muestra **PI SIN ENLACE** | Cable USB al CH343 (no al nativo); `systemctl status ductobot-receptor`; que nadie más tenga el puerto abierto (monitor serial, `flashear.sh`) |
-| La tablet muestra **BOYA SIN SEÑAL** unos segundos cada minuto | Normal con la simulación (la boya "se pierde" entre los 40 y 44 s del ciclo) |
+| La tablet muestra **BOYA SIN SEÑAL** | La boya está apagada, fuera de alcance o reiniciándose (abrir su monitor serial la reinicia). Revisar que las dos usen `CANAL_ESPNOW` y la misma `VERSION_PAQUETE` de `paquete_boya.h` |
 | La web dice **Sin conexión** | Que el contenedor `ductobot-web` y `ductobot-influx` estén arriba: `docker compose ps` en `rasp/` |
 | La web abre pero sin datos nuevos | El receptor no recibe nada: `journalctl -u ductobot-receptor -f` |
 | No abre `https://pi5-iot...` | Tailscale prendido en tu laptop/celular y en la misma tailnet; `sudo tailscale serve status` en la Pi |

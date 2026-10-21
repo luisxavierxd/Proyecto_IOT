@@ -2,11 +2,11 @@
 
 **Propósito:** pantalla táctil de 5" que el operador tiene en la superficie, con el dashboard del sistema: sensores de la boya, estado de la Raspberry Pi, fugas y botones. Además es el **puente** entre la boya y la Pi: recibe la telemetría de la boya por ESP-NOW y se la reenvía a la Pi por USB.
 
-**Estado:** funciona en hardware. Pantalla, touch, las dos pantallas (Estado y Video), el enlace con la Pi y los botones listos. Los **sensores de la boya se simulan** (`USAR_SIMULACION 1`) hasta que exista la boya; la ventana de video todavía no muestra video real.
+**Estado:** funciona en hardware. Pantalla, touch, las dos pantallas (Estado y Video), el enlace con la Pi y los botones listos. Recibe a la boya real por **ESP-NOW** (sus sensores todavía van simulados dentro de la boya y la pantalla lo avisa con "(sensores simulados)"); la ventana de video todavía no muestra video real.
 
 | | |
 |---|---|
-| Entradas | sensores de la boya (hoy `simulacion.cpp`; después por ESP-NOW); mensajes `t=pi` de la Pi por el CH343; toques en la pantalla |
+| Entradas | paquetes de la boya por ESP-NOW (`enlace_boya.cpp`); mensajes `t=pi` de la Pi por el CH343; toques en la pantalla |
 | Salidas | dashboard en la pantalla SSD1963; mensajes `t=tel` (cada 500 ms) y `t=cmd` (botones) a la Pi |
 | Depende de | ESP32-S3 DevKitC-1 **N16R8**; módulo SSD1963 800×480 con touch XPT2046; buck de 5 V; Pi con `rasp/receptor/` (o cualquier monitor serial) |
 
@@ -215,11 +215,13 @@ Ojo con DB8 y DB9: van a GPIO **8** y **3**, no en orden. Si están al revés, l
 | `platformio.ini` | Placa N16R8, Arduino de pioarduino, configuración de LVGL por flags, librerías |
 | `include/pantalla.h` | Pines, bus de 16 bits a 10 MHz, panel en modo 18 bits, touch sin IRQ (clase `Pantalla` de LovyanGFX) |
 | `include/estado.h` | `EstadoSistema estado`: todo lo que muestra la pantalla |
+| `include/paquete_boya.h` | Formato de los mensajes ESP-NOW con la boya. **Copia exacta** de `reto/esp32/include/paquete_boya.h` |
 | `include/ui.h` | Funciones de la UI y los botones (`Boton`) |
 | `src/main.cpp` | `setup()` / `loop()`: espera al SSD1963, calibra el touch, arranca LVGL; flags de compilación |
 | `src/ui.cpp` | El dashboard en LVGL (encabezado, Estado, Video). Umbrales de TDS arriba del archivo |
 | `src/enlace_pi.cpp` | Protocolo JSON con la Pi |
-| `src/simulacion.cpp` | Sensores falsos de la boya (ciclo de 60 s) |
+| `src/enlace_boya.cpp` | ESP-NOW: recibe los paquetes de la boya, calcula RSSI y pérdidas, le manda los comandos (luz) |
+| `src/simulacion.cpp` | Boya falsa dentro de la S3 (ciclo de 60 s), solo con `USAR_SIMULACION 1` para probar sin boya |
 | `referencia_espidf/` | Primera versión en ESP-IDF y **todo lo que se aprendió del hardware** |
 
 ```mermaid
@@ -230,6 +232,8 @@ flowchart TB
     cal["calibrar_touch<br/>guardado en NVS con Preferences"]
     ui["ui.cpp<br/>LVGL 9: encabezado,<br/>pantallas Estado y Video"]
     sim["simulacion.cpp<br/>cada 250 ms"]
+    boya_rx["enlace_boya.cpp<br/>ESP-NOW, canal 1"]
+    boya["ESP32 de la boya"]
     enl["enlace_pi.cpp<br/>JSON por Serial a 115200"]
     est[("estado.h<br/>EstadoSistema estado")]
     pi["Raspberry Pi<br/>receptor.py"]
@@ -240,7 +244,11 @@ flowchart TB
     main --> ui
     main -- "si USAR_SIMULACION" --> sim
     main --> enl
-    sim -- "sensores de la boya" --> est
+    main -- "si no USAR_SIMULACION" --> boya_rx
+    boya -- "PaqueteBoya cada 500 ms" --> boya_rx
+    boya_rx -- "comando luz" --> boya
+    boya_rx -- "datos de la boya" --> est
+    sim -- "boya falsa" --> est
     enl -- "estado de la Pi" --> est
     est -- "timer de 250 ms" --> ui
     ui -- "flush_cb y touch_cb" --> pant
@@ -267,7 +275,7 @@ sequenceDiagram
     end
     S3->>S3: ui_iniciar, LVGL con 2 buffers de 800x48
     loop cada 5 ms
-        S3->>S3: simulación cada 250 ms, lv_timer_handler
+        S3->>S3: paquetes de la boya por ESP-NOW, lv_timer_handler
         S3->>PI: t=tel cada 500 ms
         PI-->>S3: t=pi cada 1 s
     end
@@ -281,7 +289,7 @@ Una línea de JSON por mensaje, a **115200** baudios, por el CH343 (`Serial` = U
 
 | Dirección | Tipo | Cada | Ejemplo |
 |---|---|---|---|
-| S3 → Pi | `tel` telemetría | 500 ms | `{"t":"tel","seq":123,"boya":1,"dist":12.34,"vel":0.31,"rumbo":245.0,"tds":350,"alarma":0,"rssi":-62,"perd":0.3}` |
+| S3 → Pi | `tel` telemetría | 500 ms | `{"t":"tel","seq":123,"boya":1,"dist":12.34,"vel":0.31,"rumbo":245.0,"tds":350,"alarma":0,"rssi":-62,"perd":0.3,"sim":3}` |
 | S3 → Pi | `cmd` botón | al tocar | `{"t":"cmd","boton":"captura","activo":0}` |
 | Pi → S3 | `pi` estado y heartbeat | 1 s | `{"t":"pi","gopro":1,"coral":1,"inet":1,"tailscale":1,"fps":14.5,"temp":55.2,"det":0,"fugas":2,"fuga_m":7.3}` |
 
@@ -295,6 +303,7 @@ Una línea de JSON por mensaje, a **115200** baudios, por el CH343 (`Serial` = U
 | `tds` | tel | sólidos disueltos (ppm) |
 | `alarma` | tel | 1 si TDS > 900 |
 | `rssi`, `perd` | tel | señal de la boya (dBm) y paquetes perdidos (%) |
+| `sim` | tel | qué simula la boya: 1 = movimiento, 2 = TDS, 3 = los dos, 0 = todo real. Solo se guarda en InfluxDB y la web muestra un aviso |
 | `boton` | cmd | `estado`, `captura` (= Marcar fuga), `deteccion`, `luz`, `detener` |
 | `activo` | cmd | 1/0 para el botón de encendido/apagado (Detección) |
 | `gopro`, `coral`, `inet`, `tailscale` | pi | 1/0 de cada cosa en la Pi |
@@ -345,13 +354,11 @@ reto/rasp/flashear.sh
 
 | Opción | Dónde | Valores |
 |---|---|---|
-| `USAR_SIMULACION` | `src/main.cpp` | `1` = sensores de la boya falsos; `0` = solo lo que llegue de verdad (cuando exista la boya) |
+| `USAR_SIMULACION` | `src/main.cpp` | `0` = boya real por ESP-NOW (por defecto); `1` = boya falsa dentro de la S3, para probar la pantalla sin boya |
 | `PRUEBA_TOUCH` | `src/main.cpp` | `1` = al arrancar, 20 s imprimiendo lecturas crudas del touch y el estado de T_IRQ, con un punto rojo donde se toca |
 | `PANTALLA_ROTACION` | `include/pantalla.h` | `0` = horizontal (por defecto); `2` = girada 180° |
 | `freq_write` | `include/pantalla.h` | 10 MHz, estable en protoboard; subir con cuidado |
 | Umbrales de TDS | `src/ui.cpp` | `TDS_REGULAR 600`, `TDS_MALO 900`, `TDS_MAX_GRAFICA 1200` |
-
-Para conectar datos reales: llenar `estado` desde la boya y poner `USAR_SIMULACION 0`.
 
 ## Problemas comunes
 

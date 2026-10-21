@@ -42,8 +42,10 @@ void enlace_boya_iniciar()
         return;
     }
     esp_now_register_recv_cb(al_recibir);
-    Serial.printf("espnow: escuchando a la boya en canal %d (MAC de la tablet %s)\n", CANAL_ESPNOW,
-                  WiFi.macAddress().c_str());
+    uint8_t mac[6];
+    esp_wifi_get_mac(WIFI_IF_STA, mac);
+    Serial.printf("espnow: escuchando a la boya en canal %d (MAC de la tablet %02X:%02X:%02X:%02X:%02X:%02X)\n",
+                  CANAL_ESPNOW, mac[0], mac[1], mac[2], mac[3], mac[4], mac[5]);
 }
 
 void enlace_boya_actualizar()
