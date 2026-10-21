@@ -465,7 +465,8 @@ void ui_actualizar()
         lv_label_set_text_fmt(txt_tds, "%d ppm", (int)e.tds_ppm);
         lv_obj_set_style_text_color(txt_tds, color_tds(e.tds_ppm), 0);
 
-        snprintf(s, sizeof s, "Boya: %d dBm   perdidas %.1f %%   hace %.1f s", (int)e.rssi, e.perdidas, e.ultimo_rx_s);
+        snprintf(s, sizeof s, "Boya: %d dBm   perdidas %.1f %%   hace %.1f s%s", (int)e.rssi, e.perdidas, e.ultimo_rx_s,
+                 e.simulado ? "   (sensores simulados)" : "");
         lv_label_set_text(txt_enlace, s);
         lv_obj_set_style_text_color(txt_enlace, !e.boya_ok ? C_ROJO : e.perdidas > 5 || e.rssi < -85 ? C_AMBAR : C_ETIQUETA, 0);
         if (!e.pi_ok) lv_label_set_text(txt_fugas, "");

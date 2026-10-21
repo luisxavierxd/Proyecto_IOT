@@ -9,7 +9,7 @@
 #include "estado.h"
 #include "ui.h"
 
-#define USAR_SIMULACION 1   // 1 = sensores de la boya falsos (todavía no existe la boya real)
+#define USAR_SIMULACION 0   // 1 = boya falsa dentro de la S3 (para probar la pantalla sin la boya); 0 = boya real por ESP-NOW
 #define PRUEBA_TOUCH 0      // 1 = 20 s imprimiendo lecturas crudas del touch al arrancar (diagnóstico)
 
 Pantalla lcd;
@@ -113,6 +113,10 @@ void ui_recalibrar_touch()
 void ui_boton_presionado(Boton b, bool activo)
 {
     static const char *nombres[] = {"estado", "captura", "deteccion", "luz", "detener"};
+    if (b == BOTON_LUZ) {
+        activo = !estado.luz;   // cada toque cambia la luz de la boya
+        enlace_boya_luz(activo);
+    }
     enlace_pi_boton(nombres[b], activo);
 }
 
@@ -144,6 +148,7 @@ void setup()
     calibrar_touch();
 
     ui_iniciar(lcd);
+    if (!USAR_SIMULACION) enlace_boya_iniciar();
     Serial.println("dashboard listo");
 }
 
@@ -158,6 +163,7 @@ void loop()
         ultima_sim = millis();
         simulacion_actualizar();
     }
+    if (!USAR_SIMULACION) enlace_boya_actualizar();
     enlace_pi_actualizar();
     lv_timer_handler();
     delay(5);

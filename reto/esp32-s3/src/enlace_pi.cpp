@@ -2,7 +2,8 @@
 // Una línea de JSON por mensaje; así se puede ver y probar con cualquier monitor serial.
 //
 //   S3 -> Pi, cada 500 ms (telemetría de la boya):
-//     {"t":"tel","seq":123,"boya":1,"dist":12.34,"vel":0.31,"rumbo":245.0,"tds":350,"alarma":0,"rssi":-62,"perd":0.3}
+//     {"t":"tel","seq":123,"boya":1,"dist":12.34,"vel":0.31,"rumbo":245.0,"tds":350,"alarma":0,"rssi":-62,"perd":0.3,"sim":3}
+//     (sim = bits SIM_* de paquete_boya.h: 1 = movimiento simulado, 2 = TDS simulado)
 //   S3 -> Pi, al presionar un botón de la pantalla Video ("captura" = Marcar fuga):
 //     {"t":"cmd","boton":"captura","activo":0}
 //   Pi -> S3, cada 1 s (también sirve de heartbeat: sin él por 2.5 s se marca "PI SIN ENLACE"):
@@ -42,9 +43,9 @@ static void enviar_telemetria()
 {
     const EstadoSistema &e = estado;
     Serial.printf("{\"t\":\"tel\",\"seq\":%lu,\"boya\":%d,\"dist\":%.2f,\"vel\":%.2f,\"rumbo\":%.1f,\"tds\":%.0f,"
-                  "\"alarma\":%d,\"rssi\":%d,\"perd\":%.1f}\n",
+                  "\"alarma\":%d,\"rssi\":%d,\"perd\":%.1f,\"sim\":%d}\n",
                   (unsigned long)e.seq, e.boya_ok, e.distancia_m, e.velocidad_ms, e.rumbo_deg, e.tds_ppm,
-                  e.alarma, (int)e.rssi, e.perdidas);
+                  e.alarma, (int)e.rssi, e.perdidas, e.simulado);
 }
 
 void enlace_pi_actualizar()

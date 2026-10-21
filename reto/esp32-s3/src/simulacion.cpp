@@ -1,4 +1,4 @@
-// Sensores falsos de la boya mientras no existe la real. Ciclo de 60 s:
+// Boya falsa dentro de la S3, para probar la pantalla sin la boya (USAR_SIMULACION 1 en main.cpp). Ciclo de 60 s:
 //   la boya avanza ~0.3 m/s desde 0 m, pasa por una zona de TDS alto entre 6 y 9 m (alarma arriba de 900 ppm)
 //   y la boya deja de responder a los 40-44 s (se pierde el enlace ESP-NOW).
 // Los datos de la Pi no se simulan: llegan de la Pi real (enlace_pi.cpp).

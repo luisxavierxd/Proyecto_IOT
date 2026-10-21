@@ -1,6 +1,6 @@
 #pragma once
 // Todo lo que muestra el dashboard vive en esta estructura.
-// Los datos de la Pi llegan por enlace_pi.cpp; los de la boya, por ahora, de simulacion.cpp (después, de la boya real por ESP-NOW).
+// Los datos de la Pi llegan por enlace_pi.cpp y los de la boya por ESP-NOW (enlace_boya.cpp).
 #include <Arduino.h>
 
 struct EstadoSistema {
@@ -14,6 +14,8 @@ struct EstadoSistema {
     float rumbo_deg = 0;         // brújula: 0 = N, 90 = E
     float tds_ppm = 0;           // sólidos disueltos en el agua
     bool alarma = false;
+    bool luz = false;            // luz de la cámara de la boya
+    uint8_t simulado = 0;        // bits SIM_* de paquete_boya.h: valores que la boya todavía simula
 
     // Enlace con la boya
     float rssi = -100;           // dBm
@@ -34,8 +36,14 @@ struct EstadoSistema {
 
 extern EstadoSistema estado;
 
-// Simulación de los sensores de la boya (mientras no existe la boya real)
+// Simulación de la boya dentro de la S3 (USAR_SIMULACION en main.cpp), para probar la pantalla sin boya
 void simulacion_actualizar();
+
+// Enlace con la boya por ESP-NOW (enlace_boya.cpp)
+void enlace_boya_iniciar();
+void enlace_boya_actualizar();
+void enlace_boya_luz(bool prender);
+void enlace_boya_reiniciar_distancia();
 
 // Enlace con la Pi (enlace_pi.cpp): manda la telemetría y recibe el estado de la Pi
 void enlace_pi_actualizar();
