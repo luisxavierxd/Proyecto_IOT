@@ -196,7 +196,8 @@ class Receptor:
             "perdidas_pct": num("perd"),
         }
         if self.influx:
-            self.influx.escribir("telemetria", fila, self.tags, ts)
+            # simulado: bits SIM_* de paquete_boya.h (1 = movimiento, 2 = TDS); solo va a Influx, la tabla de MySQL no lo tiene
+            self.influx.escribir("telemetria", {**fila, "simulado": int(m.get("sim") or 0)}, self.tags, ts)
         if self.mysql:
             self.mysql.escribir("telemetria", {"ts": ts.replace(tzinfo=None), "corrida": self.corrida, **fila})
 

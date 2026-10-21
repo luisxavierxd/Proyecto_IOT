@@ -179,6 +179,12 @@ export function activeAlerts(ctx: PanelCtx): Alert[] {
   else if (lvTds === "warn") out.push({ id: "tds", level: "warn", text: `TDS sobre ${TDS_WARN} ppm`, value: `${fmt(tds.value, 0)} ppm` });
   if (alarma.value >= 1) out.push({ id: "alarma", level: "crit", text: "Alarma de la boya activa", value: "" });
   if (boya.present && boya.value === 0) out.push({ id: "boya", level: "crit", text: "Boya sin señal", value: "" });
+  // bits SIM_* de paquete_boya.h: la boya todavía inventa esos valores porque falta el sensor
+  const sim = read(ctx, "telemetria:simulado");
+  if (sim.present && sim.value > 0) {
+    const cuales = [sim.value & 1 ? "movimiento" : "", sim.value & 2 ? "TDS" : ""].filter(Boolean).join(" y ");
+    out.push({ id: "simulado", level: "warn", text: `Datos simulados en la boya: ${cuales}`, value: "" });
+  }
   if (ctx.polling) {
     const telAge = ageS(ctx, "telemetria");
     const piAge = ageS(ctx, "estado_pi");

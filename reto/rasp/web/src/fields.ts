@@ -16,6 +16,7 @@ export const FIELDS: Record<string, FieldInfo> = {
   "telemetria:rssi_dbm": { label: "RSSI de la boya", unit: "dBm", digits: 0 },
   "telemetria:perdidas_pct": { label: "Pérdidas", unit: "%", digits: 1 },
   "telemetria:seq": { label: "Secuencia", unit: "", digits: 0 },
+  "telemetria:simulado": { label: "Sensores simulados", unit: "", digits: 0 },
   "estado_pi:temp_cpu": { label: "Temp. CPU Pi", unit: "°C", digits: 1 },
   "estado_pi:fps_inferencia": { label: "FPS inferencia", unit: "fps", digits: 1 },
   "estado_pi:detecciones": { label: "Detecciones", unit: "", digits: 0 },
