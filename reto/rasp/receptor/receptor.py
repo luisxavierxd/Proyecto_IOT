@@ -5,7 +5,10 @@ También le manda a la S3, cada segundo, el estado de la Pi (sirve de heartbeat 
 Protocolo (ver esp32-s3/src/enlace_pi.cpp): una línea de JSON por mensaje.
   S3 -> Pi  {"t":"tel", ...}  telemetría de la boya, cada 500 ms
             {"t":"cmd", ...}  botón presionado en la pantalla
+            {"t":"vid","on":1}  la pantalla Video está abierta: mandar video (se repite cada 1 s)
+            {"t":"vid","ok":N}  ya dibujó el cuadro N: se puede mandar el siguiente
   Pi -> S3  {"t":"pi", ...}   estado de la Pi, cada 1 s
+            0x01 "V" <largo uint32 little endian> <JPEG>   un cuadro de video (binario, entre líneas)
 Las líneas que no son JSON son mensajes de diagnóstico de la S3: solo se muestran en el log.
 
 Uso:
@@ -22,7 +25,9 @@ import logging
 import math
 import os
 import random
+import struct
 import sys
+import threading
 import time
 import urllib.request
 from datetime import datetime, timezone
@@ -37,6 +42,10 @@ log = logging.getLogger("receptor")
 PERIODO_ESTADO_PI_S = 1.0
 VID_CH343 = 0x1A86
 VIDEO_URL = "http://127.0.0.1:8090"
+# Video a la pantalla de la S3: sin confirmación de la S3 en este tiempo se manda el siguiente cuadro igual
+ESPERA_CONFIRMACION_S = 1.0
+FPS_TABLETA = 12
+VIDEO_PEDIDO_S = 3.0  # sin {"t":"vid","on":1} en este tiempo, la S3 salió de la pantalla Video
 # Fugas por TDS: se registra una al pasar de 900 ppm; la siguiente, hasta que baje de 850 y vuelva a subir
 TDS_FUGA = 900
 TDS_SALIDA = 850
@@ -59,7 +68,7 @@ def cargar_env(ruta: Path) -> None:
 def argumentos() -> argparse.Namespace:
     p = argparse.ArgumentParser(description="Receptor serial de Ductobot (S3 -> InfluxDB + MySQL)")
     p.add_argument("--puerto", default=os.environ.get("PUERTO") or None, help="vacío = buscar el CH343")
-    p.add_argument("--baudios", type=int, default=int(os.environ.get("BAUDIOS", "115200")))
+    p.add_argument("--baudios", type=int, default=int(os.environ.get("BAUDIOS", "2000000")))
     p.add_argument("--corrida", default=datetime.now().strftime("%Y%m%d-%H%M%S"),
                    help="nombre de esta corrida (por defecto, fecha y hora de arranque)")
     p.add_argument("--simular", action="store_true", help="no usar la S3; generar datos falsos")
@@ -143,9 +152,52 @@ def pedir_foto(origen: str) -> str:
 
 
 # ─── Receptor ───
+class EmisorVideo:
+    """Manda cuadros del servicio de video a la S3 mientras tenga abierta la pantalla Video.
+    Espera la confirmación de cada cuadro antes del siguiente: así nunca se llena el búfer de la S3."""
+
+    def __init__(self, escribir) -> None:
+        self.escribir = escribir
+        self.pedido_hasta = 0.0
+        self.confirmado = threading.Event()
+        self.enviados = 0
+        threading.Thread(target=self._correr, daemon=True).start()
+
+    def mensaje(self, m: dict) -> None:
+        if m.get("on"):
+            if time.monotonic() > self.pedido_hasta:
+                log.info("la S3 abrió la pantalla Video: mandando video")
+            self.pedido_hasta = time.monotonic() + VIDEO_PEDIDO_S
+        if "ok" in m:
+            self.confirmado.set()
+
+    def _correr(self) -> None:
+        cuadro = -1
+        while True:
+            if time.monotonic() > self.pedido_hasta:
+                time.sleep(0.2)
+                continue
+            t0 = time.monotonic()
+            try:
+                with urllib.request.urlopen(f"{VIDEO_URL}/tableta.jpg?n={cuadro}", timeout=3) as r:
+                    cuadro = int(r.headers.get("X-Cuadro", cuadro))
+                    jpeg = r.read()
+            except OSError:
+                time.sleep(1)  # sin video (GoPro apagada o servicio caído)
+                continue
+            self.confirmado.clear()
+            if not self.escribir(b"\x01V" + struct.pack("<I", len(jpeg)) + jpeg):
+                time.sleep(1)
+                continue
+            self.enviados += 1
+            self.confirmado.wait(ESPERA_CONFIRMACION_S)
+            time.sleep(max(0.0, 1 / FPS_TABLETA - (time.monotonic() - t0)))
+
+
 class Receptor:
     def __init__(self, corrida: str, influx: EscritorInflux | None, mysql: EscritorMySQL | None) -> None:
         self.corrida = corrida
+        self.video: EmisorVideo | None = None
         self.influx = influx
         self.mysql = mysql
         self.tags = {"corrida": corrida, "equipo": "ductobot"}
@@ -178,6 +230,8 @@ class Receptor:
             self.telemetria(msg, ahora)
         elif tipo == "cmd":
             self.evento(msg, ahora)
+        elif tipo == "vid" and self.video:
+            self.video.mensaje(msg)
 
     def telemetria(self, m: dict, ts: datetime) -> None:
         def num(k):  # float o None si no vino
@@ -307,6 +361,16 @@ def main() -> None:
             on_lost=lambda exc: log.warning("S3 desconectada (%s)", exc),
         )
 
+    # Dos hilos escriben al puerto (estado de la Pi y video): el candado evita que se mezclen los bytes
+    candado = threading.Lock()
+
+    def escribir(datos: bytes) -> bool:
+        with candado:
+            return puerto.is_open and puerto.write(datos)
+
+    if not args.simular:
+        receptor.video = EmisorVideo(escribir)
+
     estado = EstadoPi()
     bufer = b""
     ultimo_estado = 0.0
@@ -333,7 +397,7 @@ def main() -> None:
                     msg = {"t": "pi", **{k: int(v) if isinstance(v, bool) else v for k, v in e.items()},
                            "fugas": receptor.fugas,
                            "fuga_m": -1 if receptor.ultima_fuga_m is None else round(receptor.ultima_fuga_m, 1)}
-                    puerto.write((json.dumps(msg, separators=(",", ":")) + "\n").encode())
+                    escribir((json.dumps(msg, separators=(",", ":")) + "\n").encode())
                 receptor.estado_pi(e)
                 receptor.reintentar_bases()
 

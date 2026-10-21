@@ -13,6 +13,8 @@ en las bases con la distancia de la boya en ese momento.
 HTTP (puerto 8090; el dashboard web lo usa a través de su Caddy en /video/...):
   GET  /stream.mjpg   video en vivo (multipart MJPEG)
   GET  /snapshot.jpg  último cuadro
+  GET  /tableta.jpg?n=<cuadro>  el siguiente cuadro después de <cuadro>, chico (calidad 50) para la pantalla de la S3;
+                      espera hasta 1 s a que llegue uno nuevo. El número va en el encabezado X-Cuadro
   GET  /estado        {"conectada", "fps", "ancho", "alto", "detector", "detecciones", "fotos", "evento"}
   GET  /fotos/<f>.jpg fotos guardadas
   POST /captura       guarda el cuadro actual como foto → {"foto": "<archivo>.jpg"}  (?origen=manual|tds)
@@ -50,6 +52,7 @@ PRIMER_CUADRO_S = 15.0       # al pedirla, ffmpeg tarda unos segundos en analiza
 MODELO = Path(os.environ.get("MODELO", AQUI.parent / "modelos" / "fugas_edgetpu.tflite"))
 ETIQUETAS = Path(os.environ.get("ETIQUETAS", AQUI.parent / "modelos" / "etiquetas.txt"))
 UMBRAL = float(os.environ.get("UMBRAL", "0.5"))
+CALIDAD_TABLETA = int(os.environ.get("CALIDAD_TABLETA", "50"))   # JPEG para la S3: ~10-15 KB por cuadro
 ENTRE_EVENTOS_S = 3.0        # una misma fuga se ve en muchos cuadros: un evento cada 3 s como máximo
 FOTOS = AQUI / "fotos"
 
@@ -160,7 +163,21 @@ class Video:
         self.evento: dict | None = None
         self.ultimo_evento = 0.0
         self.proc: subprocess.Popen | None = None
+        self._tableta: tuple[int, bytes] = (-1, b"")
         FOTOS.mkdir(exist_ok=True)
+
+    def jpeg_tableta(self, despues_de: int) -> tuple[int, bytes] | None:
+        """Cuadro chico para la S3, el siguiente a `despues_de`. Se codifica una vez por cuadro aunque lo pidan varios."""
+        with self.cond:
+            self.cond.wait_for(lambda: self.numero != despues_de, timeout=1)
+            numero, img = self.numero, self.cuadro
+        if img is None or numero == despues_de:
+            return None
+        if self._tableta[0] != numero:
+            buf = BytesIO()
+            img.save(buf, "JPEG", quality=CALIDAD_TABLETA)   # baseline (no progresivo): lo pide el decodificador de la S3
+            self._tableta = (numero, buf.getvalue())
+        return self._tableta
 
     @property
     def conectada(self) -> bool:
@@ -283,6 +300,18 @@ def servidor(video: Video) -> ThreadingHTTPServer:
                     self._jpeg(video.jpeg)
                 else:
                     self.send_error(503, "sin video")
+            elif ruta == "/tableta.jpg":
+                q = parse_qs(urlparse(self.path).query)
+                r = video.jpeg_tableta(int(q.get("n", ["-1"])[0]))
+                if not r:
+                    self.send_error(503, "sin video")
+                    return
+                self.send_response(200)
+                self.send_header("Content-Type", "image/jpeg")
+                self.send_header("Content-Length", str(len(r[1])))
+                self.send_header("X-Cuadro", str(r[0]))
+                self.end_headers()
+                self.wfile.write(r[1])
             elif ruta == "/stream.mjpg":
                 self._stream()
             elif m := re.fullmatch(r"/fotos/([\w.-]+\.jpg)", ruta):

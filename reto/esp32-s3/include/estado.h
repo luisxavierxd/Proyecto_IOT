@@ -45,6 +45,12 @@ void enlace_boya_actualizar();
 void enlace_boya_luz(bool prender);
 void enlace_boya_reiniciar_distancia();
 
-// Enlace con la Pi (enlace_pi.cpp): manda la telemetría y recibe el estado de la Pi
+// Enlace con la Pi (enlace_pi.cpp): manda la telemetría y recibe el estado de la Pi y el video.
+// 2 Mbaud: el CH343 y la S3 lo aguantan y hace falta para el video. Tiene que coincidir con BAUDIOS en rasp/.env
+#define BAUDIOS_PI 2000000
 void enlace_pi_actualizar();
 void enlace_pi_boton(const char *nombre, bool activo);
+
+// Video de la GoPro en la pantalla (video.cpp): los cuadros JPEG llegan de la Pi por enlace_pi.cpp
+bool video_cuadro(const uint8_t *jpeg, size_t n);
+void video_revisar();   // calcula los fps y detecta cuando deja de llegar video

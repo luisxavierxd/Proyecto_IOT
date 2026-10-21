@@ -1,7 +1,7 @@
 // Dashboard de Ductobot en LVGL 9.
 //   - El encabezado (logo, pestañas, enlaces, reloj) vive en la capa superior y se ve en todas las pantallas.
 //   - Pantalla Estado: tarjeta de sensores (brújula, distancia, TDS), tarjeta de la Pi y perfil de TDS por distancia.
-//   - Pantalla Video: ventana de 480x270 (donde irá el video de la Pi) y botones.
+//   - Pantalla Video: video de la GoPro (480x270, lo manda la Pi) y botones.
 // Los valores salen de `estado` (estado.h); ui_actualizar() los copia a los widgets.
 #include <Arduino.h>
 #include <lvgl.h>
@@ -34,7 +34,9 @@ static lv_point_precise_t puntos_aguja[2];
 static lv_obj_t *chip[4], *txt_fps, *txt_detecciones, *barra_temp, *txt_temp;
 static lv_obj_t *grafica, *txt_escala_x, *txt_fugas;
 static lv_chart_series_t *serie_tds;
-static lv_obj_t *ventana_video, *cuadro_deteccion, *txt_deteccion, *txt_video_info, *txt_video_det;
+static lv_obj_t *ventana_video, *img_video, *txt_sin_video, *txt_video_info, *txt_video_det;
+static lv_image_dsc_t dsc_video[2];   // dos descriptores que se alternan: así LVGL nota que cambió la imagen
+static int dsc_actual = 0;
 
 // ── Conexión LVGL <-> LovyanGFX ─────────────────────────────────────────────
 static uint32_t tick_ms() { return millis(); }
@@ -380,25 +382,20 @@ static void crear_pantalla_video()
     scr_video = nueva_pantalla();
     const int vx = 10, vy = ALTO_ENCABEZADO + 10;
 
-    // Lugar del video (480x270). Cuando llegue el video de la Pi se dibuja aquí directo.
+    // Video de la GoPro (480x270). Las detecciones ya vienen dibujadas en el cuadro desde la Pi.
     ventana_video = caja(scr_video, vx, vy, 480, 270);
     lv_obj_set_style_bg_color(ventana_video, lv_color_hex(0x10324A), 0);
     lv_obj_set_style_bg_grad_color(ventana_video, lv_color_hex(0x05080C), 0);
     lv_obj_set_style_bg_grad_dir(ventana_video, LV_GRAD_DIR_VER, 0);
     lv_obj_set_style_border_color(ventana_video, C_BORDE, 0);
     lv_obj_set_style_border_width(ventana_video, 1, 0);
-    lv_obj_t *nv = texto(ventana_video, &lv_font_montserrat_18, C_ETIQUETA, LV_SYMBOL_IMAGE "  480 x 270");
-    lv_obj_center(nv);
+    lv_obj_set_style_pad_all(ventana_video, 0, 0);
+    txt_sin_video = texto(ventana_video, &lv_font_montserrat_18, C_ETIQUETA, LV_SYMBOL_IMAGE "  Sin video");
+    lv_obj_center(txt_sin_video);
+    img_video = lv_image_create(ventana_video);
+    lv_obj_center(img_video);
+    lv_obj_add_flag(img_video, LV_OBJ_FLAG_HIDDEN);
 
-    // Recuadro de detección (simulado)
-    cuadro_deteccion = caja(ventana_video, 260, 90, 120, 90);
-    lv_obj_set_style_bg_opa(cuadro_deteccion, LV_OPA_TRANSP, 0);
-    lv_obj_set_style_border_color(cuadro_deteccion, C_ROJO, 0);
-    lv_obj_set_style_border_width(cuadro_deteccion, 3, 0);
-    txt_deteccion = texto(ventana_video, &lv_font_montserrat_14, lv_color_white(), "fuga 0.87");
-    lv_obj_set_style_bg_color(txt_deteccion, C_ROJO, 0);
-    lv_obj_set_style_bg_opa(txt_deteccion, LV_OPA_COVER, 0);
-    lv_obj_set_style_pad_hor(txt_deteccion, 4, 0);
 
     txt_video_info = texto(scr_video, &lv_font_montserrat_18, C_TEXTO, "");
     lv_obj_set_pos(txt_video_info, vx, vy + 270 + 14);
@@ -497,17 +494,6 @@ void ui_actualizar()
         snprintf(s, sizeof s, "%.1f fps   decode %lu ms", e.fps_video, (unsigned long)e.decode_ms);
         lv_label_set_text(txt_video_info, s);
         lv_label_set_text_fmt(txt_video_det, "Detecciones en cuadro: %d", e.detecciones);
-        if (e.detecciones > 0) {
-            int t = millis() / 40;
-            int x = 220 + (int)(40 * sinf(t * 0.05f)), y = 80 + (int)(20 * cosf(t * 0.07f));
-            lv_obj_set_pos(cuadro_deteccion, x, y);
-            lv_obj_set_pos(txt_deteccion, x, y - 20);
-            lv_obj_remove_flag(cuadro_deteccion, LV_OBJ_FLAG_HIDDEN);
-            lv_obj_remove_flag(txt_deteccion, LV_OBJ_FLAG_HIDDEN);
-        } else {
-            lv_obj_add_flag(cuadro_deteccion, LV_OBJ_FLAG_HIDDEN);
-            lv_obj_add_flag(txt_deteccion, LV_OBJ_FLAG_HIDDEN);
-        }
     }
 }
 
@@ -535,6 +521,33 @@ static void grafica_cb(lv_timer_t *t)
 }
 
 static void actualizar_cb(lv_timer_t *t) { ui_actualizar(); }
+
+bool ui_en_video() { return lv_screen_active() == scr_video; }
+
+void ui_video_mostrar(const uint16_t *rgb565, int w, int h)
+{
+    dsc_actual ^= 1;
+    lv_image_dsc_t &d = dsc_video[dsc_actual];
+    d.header.magic = LV_IMAGE_HEADER_MAGIC;
+    d.header.cf = LV_COLOR_FORMAT_RGB565;
+    d.header.w = w;
+    d.header.h = h;
+    d.header.stride = w * 2;
+    d.data_size = w * h * 2;
+    d.data = (const uint8_t *)rgb565;
+    lv_image_cache_drop(&d);
+    lv_image_set_src(img_video, &d);
+    if (lv_obj_has_flag(img_video, LV_OBJ_FLAG_HIDDEN)) {
+        lv_obj_remove_flag(img_video, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_add_flag(txt_sin_video, LV_OBJ_FLAG_HIDDEN);
+    }
+}
+
+void ui_video_sin_senal()
+{
+    lv_obj_add_flag(img_video, LV_OBJ_FLAG_HIDDEN);
+    lv_obj_remove_flag(txt_sin_video, LV_OBJ_FLAG_HIDDEN);
+}
 
 void ui_iniciar(Pantalla &lcd)
 {

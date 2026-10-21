@@ -122,8 +122,8 @@ void ui_boton_presionado(Boton b, bool activo)
 
 void setup()
 {
-    Serial.setRxBufferSize(1024);   // mensajes de la Pi mientras LVGL dibuja
-    Serial.begin(115200);
+    Serial.setRxBufferSize(16384);  // mensajes y cuadros de video de la Pi mientras LVGL dibuja
+    Serial.begin(BAUDIOS_PI);
     prefs.begin("ductobot");
 
     esperar_pantalla();
