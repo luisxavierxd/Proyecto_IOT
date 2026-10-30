@@ -131,12 +131,26 @@ Parámetros de URL: `?corrida=<id>`, `?tablero=inspeccion|diagnostico` y `?tema=
 cd reto/rasp/web
 npm ci
 npm run dev        # http://localhost:5173
+npm run demo       # igual, con datos simulados (sin la Pi)
 npm test           # vitest
 npm run lint       # oxlint
 npm run build      # dist/
 ```
 
 `npm run dev` hace lo mismo que Caddy: reenvía `POST /api/v2/query` a `INFLUX_URL` (o `http://localhost:8087`) con `INFLUX_READ_TOKEN` o `INFLUX_TOKEN`, y sirve `/config.json`, leyendo `reto/rasp/.env` (otra carpeta con `ENV_DIR`). Igual que Caddy, reenvía `/video/*` a `VIDEO_URL` (o `http://localhost:8090`): GET para todo y POST solo a `/video/captura`. Sin InfluxDB ni video alcanzables la página abre igual y muestra «Sin conexión», «sin datos» y «Cámara sin señal».
+
+**Modo demo, solo la laptop** (sin la Pi, sin InfluxDB, sin Docker): `npm run demo` abre la misma página en `http://localhost:5173` con datos inventados por `demo/simulador.ts`, un plugin de Vite que contesta las consultas Flux y el video en lugar del proxy. Sirve para probar la interfaz y los paneles sin hardware.
+
+| Qué simula | Cómo |
+|---|---|
+| Corridas | una vieja de 4 min que terminó hace 1 h (abre en **Revisión**) y una **en vivo** que arranca con el servidor |
+| Telemetría (2 Hz) | ~0.3 m/s, rumbo que oscila ±40° alrededor del este, TDS ~350 ppm que sube a ~1250 ppm entre 6 y 9 m de cada 15 m, RSSI y pérdidas con ruido, `simulado = 3` |
+| Fugas | por TDS con las reglas de `receptor.py` (> 900, se rearma < 850); por «cámara» a 3.2 m y 11.5 m de cada 15 m; **Marcar fuga** agrega una manual |
+| Raspberry Pi (1 Hz) | todo en verde, temperatura del CPU entre ~46 y ~58 °C |
+| Video | un SVG animado (interior de un tubo) en lugar del MJPEG; detecciones cerca de las fugas de cámara; las fotos son un SVG con el nombre del archivo |
+| Eventos | botón `luz` cada 45 s |
+
+Reiniciar `npm run demo` (o editar `demo/simulador.ts`) empieza una corrida nueva. Para abrirlo desde un celular en la misma red: `npm run demo -- --host`.
 
 **Desde la laptop, contra la Pi** (con Tailscale prendido): en `reto/rasp/.env` de la laptop poner `INFLUX_URL=http://pi5-iot:8087`, `VIDEO_URL=http://pi5-iot:8090`, `INFLUX_ORG` y un token (de preferencia de solo lectura). El `.env` de la laptop tampoco se sube.
 

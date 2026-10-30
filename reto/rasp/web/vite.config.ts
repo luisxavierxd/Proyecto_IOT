@@ -2,12 +2,15 @@
 import { resolve } from "node:path";
 import { defineConfig, loadEnv, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
+import { simulador } from "./demo/simulador.ts";
 
 // En desarrollo, Vite hace lo mismo que Caddy en producción (igual que en TelemetryStack): reenvía
 // solo POST /api/v2/query a InfluxDB con el token del lado del servidor, /video/* al servicio de video
 // de la Pi (GET, y POST solo en /video/captura) y sirve /config.json.
 // Lee el .env del stack indicado por ENV_DIR (por defecto "..", o sea reto/rasp/.env).
+// Con --mode demo (npm run demo) no hay proxy: demo/simulador.ts inventa los datos y el video.
 export default defineConfig(({ mode }) => {
+  const demo = mode === "demo";
   const env = loadEnv(mode, resolve(import.meta.dirname, process.env.ENV_DIR || ".."), "");
   const token = env.INFLUX_READ_TOKEN || env.INFLUX_TOKEN || "";
   // InfluxDB de la Pi: en la Pi es localhost:8087; desde la laptop, INFLUX_URL=http://<pi>:8087
@@ -34,9 +37,9 @@ export default defineConfig(({ mode }) => {
 
   return {
     base: "./",
-    plugins: [react(), config],
+    plugins: [react(), demo ? simulador() : config],
     server: {
-      proxy: {
+      proxy: demo ? undefined : {
         "/api/v2/query": {
           target: influx,
           changeOrigin: true,
@@ -64,7 +67,7 @@ export default defineConfig(({ mode }) => {
     },
     test: {
       environment: "node",
-      include: ["src/**/*.test.ts"],
+      include: ["src/**/*.test.ts", "demo/**/*.test.ts"],
     },
   };
 });
