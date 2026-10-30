@@ -25,6 +25,10 @@ echo ">> Video: ffmpeg y entorno de Python"
 command -v ffmpeg >/dev/null || sudo apt-get install -y -q ffmpeg
 [ -d video/venv ] || python3 -m venv video/venv
 video/venv/bin/pip install -q -r video/requirements.txt || echo ">> aviso: falló alguna librería opcional del detector"
+# adaptador de la GoPro (TP-Link Archer TX1U Nano): Linux no trae su driver
+if lsusb | grep -qE "3625:0110|a69c:5721" && ! modinfo aic8800_fdrv >/dev/null 2>&1; then
+    bash video/instalar_tx1u.sh || echo ">> aviso: no se instaló el driver del adaptador (ver video/instalar_tx1u.sh)"
+fi
 bash video/conectar_gopro.sh || echo ">> aviso: no se configuró la Wi-Fi de la GoPro (ver video/conectar_gopro.sh)"
 
 echo ">> Stack de Docker (InfluxDB, MySQL, Grafana, Adminer, Web)"

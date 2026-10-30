@@ -8,7 +8,7 @@
 |---|---|
 | Entradas | vista previa de la GoPro (MPEG-TS H.264 432×240 por UDP 8554); `POST /captura` del receptor y del botón Marcar fuga de la web; modelo `../modelos/fugas_edgetpu.tflite` (opcional) |
 | Salidas | HTTP en `:8090`: video MJPEG, último cuadro, estado JSON, fotos; fotos en `fotos/` |
-| Depende de | conexión Wi-Fi `gopro` (`conectar_gopro.sh`); ffmpeg; Pillow y numpy; `ai-edge-litert` y `libedgetpu` para el Coral |
+| Depende de | adaptador TP-Link Archer TX1U Nano con su driver (`instalar_tx1u.sh`); conexión Wi-Fi `gopro` (`conectar_gopro.sh`); ffmpeg; Pillow y numpy; `ai-edge-litert` y `libedgetpu` para el Coral |
 
 Corre como el servicio de systemd `ductobot-video` (`video/venv/bin/python video.py`). Log: `journalctl -u ductobot-video -f`.
 
@@ -98,9 +98,9 @@ HERO4 Black con firmware **HD4.02.05**.
 2. **Solución:** emparejarla **con la app GoPro del celular** desde las credenciales de fábrica (paso 4) y ponerle ahí el nombre y la clave. **No** cambiarle el nombre con la API de la Pi (`wireless/ap/ssid`): funciona por un rato, pero la cámara queda "sin emparejar", sigue pidiendo Pair al prender y la app deja de reconocerla (paso 3 para arreglarlo).
 3. **Si se le cambió el nombre por la API y la app ya no la reconoce** ("busca la red de la cámara" aunque ya estés en ella, y no aparece "Reset Wi-Fi" en la cámara): queda a medio configurar. Con la Pi conectada a la cámara (en Pair), regresarle las credenciales de fábrica con el mismo comando: `.../wireless/ap/ssid?ssid=GP<serie>&pw=goprohero` (el SSID de fábrica es `GP` + los últimos 8 dígitos del número de serie de `/gp/gpControl/info`). Luego emparejar con la app desde cero y ponerle ahí el nombre y la clave.
 4. **Emparejarla una vez con la app GoPro del celular** (Wireless → GoPro App → Pair, con el PIN de 4 dígitos). En este firmware el emparejamiento va por **Bluetooth**, no hay comando HTTP para hacerlo desde la Pi (se probaron `gpPair`, `wireless/pair/complete`, `wireless/pin`: todos dan "unknown request" o 404). Sin emparejar, al prenderla otra vez **pide Pair** y apaga el Wi-Fi a los 3 min. Ya emparejada, el Wi-Fi se prende normal (Wireless → GoPro App) y la Pi se conecta sola. Cerrar la app del celular mientras la Pi usa la cámara: transmite a un solo cliente.
-5. En la Pi: `bash conectar_gopro.sh` (lo corre `instalar.sh`). Crea la conexión `gopro` en el adaptador USB con `never-default`: la Pi queda en `10.5.5.100` y el internet sigue por `wlan0`.
+5. En la Pi: `bash instalar_tx1u.sh` (driver del adaptador, ver abajo) y `bash conectar_gopro.sh` (los corre `instalar.sh`). Crea la conexión `gopro` en el adaptador USB con `never-default`: la Pi queda en `10.5.5.100` y el internet sigue por `wlan0`.
 
-**Ver que funcionó:** `ping 10.5.5.9` contesta; el log dice `video recibido`; `curl http://localhost:8090/estado` da `"conectada": true`.
+**Ver que funcionó:** `curl http://10.5.5.9/gp/gpControl/status` contesta (la HERO4 no responde `ping`); el log dice `video recibido`; `curl http://localhost:8090/estado` da `"conectada": true`.
 
 ## Uso diario
 
@@ -139,7 +139,9 @@ sequenceDiagram
 | Conecta pero nunca llega video (`transmisión pedida; esperando video` repetido) | La cámara está en el menú de ajustes o en modo foto: salir del menú; el servicio pide modo video solo |
 | El video se congela cada tanto | Señal débil entre cámara y adaptador; batería de la GoPro; el servicio reinicia solo a los 5 s |
 | Sin internet al conectar la GoPro | La conexión `gopro` debe tener `ipv4.never-default yes` |
-| No encuentra el adaptador | `nmcli dev` debe listar `wlx14d64da99daa`; o fijar `GOPRO_IFACE` en `.env` |
+| No encuentra el adaptador | `nmcli dev` debe listar `wlxc03a55a128bb`; o fijar `GOPRO_IFACE` en `.env`. Si no aparece, ver «Adaptador Wi-Fi» abajo |
+| `lsusb` muestra `a69c:5721 aicsemi Aic MSC` | El adaptador sigue en modo CD: falta la regla de udev; correr `bash instalar_tx1u.sh` |
+| `dmesg` dice `err_lmac_reqs` o `can't set config #1, error -110` | El chip quedó colgado de un arranque fallido: desconectar y volver a conectar el adaptador |
 | `detector: sin Coral; probando en CPU` | `lsusb` debe mostrar `1a6e:089a` (o `18d1:9302`); instalar `libedgetpu`; modelo compilado con `edgetpu_compiler` |
 | La web dice "Cámara sin señal" | `systemctl status ductobot-video`; abrir `http://<pi>:8090/stream.mjpg` directo |
 
@@ -152,3 +154,16 @@ sequenceDiagram
 - **MJPEG:** video hecho de JPEG uno tras otro; el navegador lo muestra sin plugins.
 - **Edge TPU / Coral:** acelerador USB que corre redes neuronales compiladas para él.
 - **TFLite:** formato de modelo de TensorFlow para dispositivos pequeños.
+
+## Adaptador Wi-Fi (TP-Link Archer TX1U Nano)
+
+La Pi se conecta a la GoPro con un **TP-Link Archer TX1U Nano** (Wi-Fi 6 AX300). Trae un chip **AICSemi AIC8800DW** que Linux no soporta, así que `instalar_tx1u.sh` instala su driver. Se puede repetir sin problema y DKMS lo recompila solo cuando se actualiza el kernel.
+
+| Paso | Qué hace |
+|---|---|
+| Driver | [shenmintao/aic8800d80](https://github.com/shenmintao/aic8800d80) fijado a un commit, compilado con DKMS. Ya trae el ID USB del TX1U (`3625:0110`) |
+| Parche | `aic8800dc-mcu.patch`: sin él, el chip del TX1U (variante «MCU») no arranca y sale `err_lmac_reqs` en `dmesg`. Es el arreglo de [radxa-pkg/aic8800#115](https://github.com/radxa-pkg/aic8800/pull/115) |
+| Firmware | `/lib/firmware/aic8800DC/` |
+| Modo CD | Al conectarlo se presenta como «memoria USB» (`a69c:5721`, el driver de Windows). La regla `/etc/udev/rules.d/aic.rules` lo expulsa y aparece la Wi-Fi |
+
+**Ver que funcionó:** `lsusb` muestra `3625:0110 AICSemi AIC8800DC`, `ip -br link` lista `wlxc03a55a128bb` y `dmesg` no tiene `err_lmac_reqs`. El driver de [radxa-pkg/aic8800](https://github.com/radxa-pkg/aic8800) **no** sirve con este adaptador; el script lo quita si lo encuentra.

@@ -21,7 +21,7 @@ La Pi es la "computadora central" del proyecto. En ella corren dos tipos de prog
   - `ductobot-video` se conecta a la GoPro, recibe su video, lo pasa por el detector del Coral y lo sirve como video para el navegador.
 - **Contenedores de Docker** (cada uno es una "caja" con un programa ya instalado y configurado; se prenden todos con `docker compose up -d`): InfluxDB, MySQL, Grafana, Adminer y la web.
 
-La Pi tiene **dos Wi-Fi**: la integrada (`wlan0`) se conecta a la red de la casa para tener internet y Tailscale, y un **adaptador USB** se conecta a la Wi-Fi propia de la GoPro. Así la cámara y el internet funcionan al mismo tiempo.
+La Pi tiene **dos Wi-Fi**: la integrada (`wlan0`) se conecta a la red de la casa para tener internet y Tailscale, y un **adaptador USB** (TP-Link Archer TX1U Nano) se conecta a la Wi-Fi propia de la GoPro. Linux no trae el driver de ese adaptador: lo instala `video/instalar_tx1u.sh`. Así la cámara y el internet funcionan al mismo tiempo.
 
 **Tailscale** hace que las laptops y celulares del equipo vean a la Pi como si estuvieran en la misma red, desde cualquier lugar, y `tailscale serve` publica la web y Grafana con HTTPS solo dentro de esa red.
 
@@ -32,7 +32,7 @@ flowchart LR
     subgraph usb["Dispositivos USB"]
         ch343["S3 por el CH343<br/>/dev/ttyACM0"]
         coral["Coral USB Edge TPU<br/>1a6e:089a"]
-        wifi2["Adaptador Wi-Fi USB<br/>wlx14d64da99daa"]
+        wifi2["Adaptador Wi-Fi USB<br/>wlxc03a55a128bb<br/>TP-Link TX1U Nano"]
     end
     subgraph host["Ubuntu 24.04, pi5-iot"]
         subgraph sysd["systemd"]
@@ -87,7 +87,7 @@ flowchart LR
 | Interfaz | Conecta a | Para qué |
 |---|---|---|
 | `wlan0` (Wi-Fi integrada) | red de la casa / laboratorio | internet y Tailscale |
-| `wlx14d64da99daa` (adaptador USB) | Wi-Fi de la GoPro `ductobot-gopro` | video. Conexión de NetworkManager `gopro` con `never-default`: no se vuelve la ruta a internet |
+| `wlxc03a55a128bb` (adaptador USB TP-Link Archer TX1U Nano) | Wi-Fi de la GoPro `ductobot-gopro` | video. Conexión de NetworkManager `gopro` con `never-default`: no se vuelve la ruta a internet |
 | `eth0` | cable directo a una laptop | respaldo con dirección link-local (169.254.x.x) si no hay Wi-Fi |
 | Tailscale | tailnet IOT | `pi5-iot.taila98768.ts.net`, IP `100.99.190.38` |
 
@@ -324,8 +324,8 @@ Resumen (detalle en [`video/README.md`](video/README.md)):
 
 1. La cámara (HERO4 Black, firmware HD4.02.05) tiene su Wi-Fi renombrada a `ductobot-gopro`; la clave está en `.env` (`GOPRO_PASSWORD`).
 2. En la cámara: **Wireless → GoPro App** (no "Pair" ni "RC").
-3. `bash video/conectar_gopro.sh` crea la conexión `gopro` en el adaptador USB (lo hace `instalar.sh`). Se conecta sola cuando la cámara prende su Wi-Fi.
-4. `nmcli con show --active` debe mostrar `gopro` en `wlx14d64da99daa`, y `ping 10.5.5.9` contestar.
+3. El adaptador necesita su driver: `bash video/instalar_tx1u.sh` (lo hace `instalar.sh` si lo detecta). `bash video/conectar_gopro.sh` crea la conexión `gopro` en el adaptador USB (lo hace `instalar.sh`). Se conecta sola cuando la cámara prende su Wi-Fi.
+4. `nmcli con show --active` debe mostrar `gopro` en `wlxc03a55a128bb`, y `curl http://10.5.5.9/gp/gpControl/status` contestar (la HERO4 no responde `ping`).
 
 ## Acceso de la Pi al repo
 
