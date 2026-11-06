@@ -6,6 +6,7 @@ Proyectos del curso de IoT.
 |---|---|
 | [`reto/`](reto/README.md) | **Reto final: Ductobot**, robot de inspección de tuberías (ESP32-S3 con pantalla táctil, Raspberry Pi 5 con InfluxDB/MySQL/Grafana) |
 | [`practica1/`](practica1/README.md) | Práctica 1 |
+| [`practica2/`](practica2/README.md) | Práctica 2: sensores de la boya por MQTT a Mosquitto en la Pi, last will y LED controlado desde la Pi |
 | `pruebaBlynk/` | Entrega 1: dos ESP32 con Blynk y botones cruzados |
 
 Cada proyecto se separa por dispositivo (`esp32-s3/`, `esp32/`, `rasp/`, …); cada carpeta de firmware es un proyecto de PlatformIO.
