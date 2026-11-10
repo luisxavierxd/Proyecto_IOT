@@ -22,7 +22,7 @@ interface Props {
   height?: number; // sin altura: llena el contenedor (paneles del tablero)
 }
 
-const FONT = "13px 'Barlow Semi Condensed'";
+const FONT = "13px 'Open Sans', sans-serif";
 
 /** Gráfica de tiempo con uPlot (eje en hora local); el cursor del instante se dibuja en un hook. */
 export function Chart({ x, ys, series, time, onSeek, marks, height }: Props) {

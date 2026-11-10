@@ -2,6 +2,8 @@
 
 **Propósito:** vista en vivo de la inspección junto a Grafana. Lee InfluxDB igual que Grafana, a través de un proxy (Caddy) que agrega el token del lado del servidor: la página nunca lo ve. Se levanta solo con `docker compose up -d` de `reto/rasp/` y queda en `http://<pi>:8088`.
 
+El logo oficial en `public/ducto-bot-icon.png` se usa en la cabecera y como favicon.
+
 **Estado:** funcional. Paneles, tableros editables, imagen Docker y tests listos. Copiado y adaptado del `web/` de TelemetryStack (datos) y del dashboard de ELYOS_ADC (tema y tableros).
 
 | | |

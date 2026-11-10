@@ -26,7 +26,7 @@ export function drawHMarks(u: uPlot, marks: HMark[], scale = "y") {
     if (m.label) {
       g.setLineDash([]);
       g.fillStyle = m.color;
-      g.font = `600 ${12 * dpr}px 'Barlow Semi Condensed', sans-serif`;
+      g.font = `600 ${12 * dpr}px 'Open Sans', sans-serif`;
       g.textAlign = "right";
       g.textBaseline = "bottom";
       g.fillText(m.label, left + width - 4 * dpr, y - 2 * dpr);

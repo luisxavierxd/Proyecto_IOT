@@ -1,68 +1,66 @@
-@import "@fontsource/barlow/400.css";
-@import "@fontsource/barlow/500.css";
-@import "@fontsource/barlow/600.css";
-@import "@fontsource/barlow-semi-condensed/500.css";
-@import "@fontsource/barlow-semi-condensed/600.css";
-@import "@fontsource/barlow-semi-condensed/700.css";
-@import "@fontsource/league-spartan/700.css"; /* títulos (OFL), como el dashboard de Elyos */
+@import "@fontsource/open-sans/latin-400.css";
+@import "@fontsource/open-sans/latin-500.css";
+@import "@fontsource/open-sans/latin-600.css";
+@import "@fontsource/open-sans/latin-700.css";
 
 /*
-  Colores: TODOS viven aquí (theme.ts los lee para uPlot). Dos temas, como en Elyos:
-  - "Pits" (oscuro, predeterminado): azul marino;
-  - "Día" (claro): gris, para pantalla al sol.
+  Colores basados en el manual de marca: #0092d4, #99ddf8 y blanco.
+  Todos viven aquí (theme.ts los lee para uPlot). Dos temas:
+  - "Pits" (oscuro, predeterminado);
+  - "Día" (claro, para pantalla al sol).
   main.tsx pone data-theme en <html> (?tema=, elección guardada o prefers-color-scheme).
   Los colores con significado (OK/aviso/crítico = TDS verde/ámbar/rojo) no cambian de función entre
   temas y se distinguen por luminosidad. src/theme.test.ts revisa el contraste WCAG AA.
 */
 :root {
-  --navy: #0c3a54;
-  --black: #0b1622;
-  --grey: #d0d0d0;
-  --sky: #4f9cc6;
+  --navy: #0092d4;
+  --black: #071b29;
+  --grey: #f0f7fa;
+  --sky: #99ddf8;
 
-  --cond: "Barlow Semi Condensed", "Arial Narrow", sans-serif;
-  --display: "League Spartan", "Barlow Semi Condensed", sans-serif;
-  --body: "Barlow", system-ui, sans-serif;
+  --cond: "Open Sans", system-ui, sans-serif;
+  --display: "Open Sans", system-ui, sans-serif;
+  --body: "Open Sans", system-ui, sans-serif;
 }
 
 /* Pits (oscuro) */
 :root,
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --concrete: #0b1622; /* fondo de la página */
-  --paper: #0f1e2d; /* tarjetas */
-  --field: #0b1622; /* campos de texto */
-  --rule: #1c3347; /* bordes */
-  --ink: #e8eef3; /* texto */
-  --ink-2: #93a4b3; /* texto secundario */
-  --ink-3: #8193a3; /* metadatos */
-  --accent: #4f9cc6;
-  --accent-hover: #6fb2d6;
-  --on-accent: #0b1622;
-  --on-color: #0b1622; /* texto sobre píldoras OK/crítico */
-  --on-warn: #0b1622; /* texto sobre píldora de aviso */
+  --concrete: #071b29;
+  --paper: #0c2534;
+  --field: #081f2d;
+  --rule: #1d4054;
+  --ink: #edf9ff;
+  --ink-2: #a6c1cf;
+  --ink-3: #8ca9b9;
+  --accent: var(--navy);
+  --accent-hover: #27a9e3;
+  --on-accent: #041722;
+  --on-color: #071b29;
+  --on-warn: #071b29;
   /* estados (TDS: verde < 600, ámbar 600–900, rojo > 900) */
   --ok: #5db377;
   --warn: #f0c33c;
   --crit: #f06a5e;
-  --none: #1c3347;
+  --none: #1d4054;
   --err-bg: #3a1a1a;
   --err-border: #7a3530;
   /* brújula */
   --needle: #f06a5e;
-  --needle-tail: #93a4b3;
+  --needle-tail: #a6c1cf;
   /* gráficas */
-  --chart-grid: #1c3347;
-  --series-1: #4f9cc6;
+  --chart-grid: #1d4054;
+  --series-1: #99ddf8;
   --series-2: #f07a45;
-  --series-3: #e8eef3;
+  --series-3: #edf9ff;
   --series-4: #f0c33c;
   --series-5: #b39ddb;
   --series-6: #5db377;
   /* fugas por origen (distintos de verde/ámbar/rojo del TDS) */
   --leak-camara: #c9a7ff;
   --leak-tds: #f07a45;
-  --leak-manual: #e8eef3;
+  --leak-manual: #edf9ff;
   /* video: siempre oscuro, en los dos temas */
   --video-bg: #05090e;
 }
@@ -73,15 +71,15 @@
   --concrete: var(--grey);
   --paper: #ffffff;
   --field: #ffffff;
-  --rule: #b9bcbe;
-  --ink: #0b1622;
-  --ink-2: #4b535c;
-  --ink-3: #4f5760;
+  --rule: #d2e3eb;
+  --ink: #092537;
+  --ink-2: #435d6b;
+  --ink-3: #607986;
   --accent: var(--navy);
-  --accent-hover: #164f70;
-  --on-accent: #ffffff;
+  --accent-hover: #0079b1;
+  --on-accent: #041722;
   --on-color: #ffffff;
-  --on-warn: #0b1622;
+  --on-warn: #071b29;
   --ok: #2f6b3e;
   --warn: #b87800;
   --crit: #a3131d;
@@ -90,16 +88,16 @@
   --err-border: #e9b3a2;
   --needle: #a3131d;
   --needle-tail: #4b535c;
-  --chart-grid: #dcdcd6;
-  --series-1: #2c6e8f;
+  --chart-grid: #d8e6ed;
+  --series-1: #007dac;
   --series-2: #c24812;
-  --series-3: #18222d;
+  --series-3: #182b36;
   --series-4: #a97f00;
   --series-5: #6b4e8c;
   --series-6: #2f6b3e;
   --leak-camara: #6b4e8c;
   --leak-tds: #c24812;
-  --leak-manual: #18222d;
+  --leak-manual: #182b36;
   --video-bg: #05090e;
 }
 
@@ -116,7 +114,10 @@
 }
 body {
   margin: 0;
-  background: var(--concrete);
+  background:
+    radial-gradient(ellipse at 50% 0, color-mix(in srgb, var(--sky) 10%, transparent), transparent 42rem),
+    var(--concrete);
+  background-attachment: fixed;
   min-width: 320px;
 }
 h1,

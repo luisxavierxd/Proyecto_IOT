@@ -182,7 +182,7 @@ export default function App() {
         <div className="brand">
           <Logo />
           <div className="brand-title">
-            <h1>Ductobot</h1>
+            <h1>DUCTO-BOT</h1>
             <p className="sub">
               Inspección de tuberías
               {run && (
@@ -291,13 +291,7 @@ export default function App() {
 
 /** Logo: sección de tubería con la boya (sin archivos de imagen). */
 function Logo() {
-  return (
-    <svg className="logo" viewBox="0 0 48 48" role="img" aria-label="Ductobot">
-      <circle cx="24" cy="24" r="21" className="logo-pipe" />
-      <circle cx="24" cy="24" r="14" className="logo-inner" />
-      <circle cx="24" cy="24" r="5.5" className="logo-bot" />
-    </svg>
-  );
+  return <img className="logo" src="./ducto-bot-icon.png" alt="Logo de Ducto-Bot" />;
 }
 
 function StatusPill({ status, wallNow }: { status: FeedStatus; wallNow: number }) {
