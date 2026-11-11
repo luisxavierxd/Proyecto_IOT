@@ -13,7 +13,7 @@
 #   agrega Cf-Ray / Cf-Connecting-Ip a cada petición (y quien entra por internet no puede quitarlos).
 #   Usa un token de InfluxDB de solo lectura, rechaza consultas Flux con `import` o `host:` (con eso
 #   una consulta podría hacer peticiones desde la Pi a otras máquinas), solo permite GET en el video
-#   y config.json dice readOnly: la página oculta Grafana y «Marcar fuga».
+#   sin snapshot.jpg, y config.json dice readOnly: la página oculta Grafana, «Foto» y «Marcar fuga».
 #
 # Variables de entorno (las pone docker-compose.yml):
 #   INFLUX_URL           http://influxdb:8086 (servicio de InfluxDB del mismo compose)
@@ -66,6 +66,10 @@
 		}
 
 		handle_path /video/* {
+			# sin descarga de foto (el botón «Foto» tampoco aparece en la versión pública)
+			handle /snapshot.jpg {
+				respond "Versión pública: sin descarga de fotos." 403
+			}
 			@lectura method GET HEAD
 			handle @lectura {
 				import video_proxy
