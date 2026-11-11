@@ -1,4 +1,5 @@
 .app {
+  grid-template-columns: minmax(0, 1fr); /* que nada ensanche la página más que la pantalla */
   max-width: 1720px;
   margin: 0 auto;
   padding: 24px clamp(16px, 3vw, 40px) 36px;
@@ -445,10 +446,58 @@ code {
   position: relative;
   min-height: 200px;
 }
+/* Versión móvil (DashboardView debajo de 760 px): dos columnas; los números chicos van de dos
+   en dos y lo demás ocupa todo el ancho. Cada tipo de panel tiene su altura de teléfono. */
 .dash-stack {
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-auto-flow: row dense;
   gap: 10px;
+}
+.stack-item {
+  grid-column: 1 / -1;
+  min-width: 0;
+}
+.stack-item.half {
+  grid-column: auto;
+}
+.stack-stat {
+  height: 108px;
+}
+.stack-tds {
+  height: 150px;
+}
+.stack-compass {
+  height: 300px;
+}
+.stack-leaks {
+  height: 400px;
+}
+.stack-pipe {
+  height: 250px;
+}
+.stack-profile {
+  height: 310px;
+}
+/* En el teléfono no se editan tableros */
+.is-narrow .dash-actions {
+  display: none;
+}
+.stack-chart {
+  height: 260px;
+}
+/* Video: alto según el ancho (4:3), así los datos de encima quedan en las franjas sin tapar la imagen */
+.stack-video .video {
+  height: auto;
+  min-height: 0;
+  aspect-ratio: 4 / 3;
+}
+/* Listas cortas: tan altas como su contenido, con tope */
+.stack-pi .panel,
+.stack-link .panel,
+.stack-alerts .panel,
+.stack-events .panel {
+  max-height: 380px;
 }
 .panel {
   height: 100%;
@@ -994,6 +1043,11 @@ code {
   }
   .clock {
     justify-self: end;
+    text-align: right;
+    line-height: 1.15;
+  }
+  .clock .muted {
+    display: block; /* el rango de la corrida abajo de la hora, para no salirse de la pantalla */
   }
 }
 

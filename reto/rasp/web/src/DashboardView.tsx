@@ -25,8 +25,12 @@ import { PanelBody } from "./panels";
 import type { PanelCtx } from "./readings";
 
 const ACTIVE_KEY = "ductobot-dashboard-active";
-const NARROW_PX = 760; // debajo de esto los paneles se apilan
+const NARROW_PX = 760; // debajo de esto: versión móvil (paneles apilados, sin editar)
 const MARGIN = 10;
+
+/** Versión móvil: los números chicos van de dos en dos; lo demás ocupa todo el ancho.
+ *  La altura de cada panel la pone App.css (.stack-<tipo>), pensada para el teléfono. */
+const HALF_WIDTH = new Set<PanelKind>(["stat"]);
 
 function storedActive(ids: string[]): string {
   // ?tablero=diagnostico (marcadores) gana sobre lo guardado
@@ -95,9 +99,11 @@ export function DashboardView({ ctx }: { ctx: PanelCtx }) {
   };
 
   const narrow = mounted && width < NARROW_PX;
+  // en el teléfono no se edita (arrastrar y redimensionar no se presta al touch)
+  const editingNow = editing && !narrow;
 
   return (
-    <section className={`dash ${editing ? "is-editing" : ""}`}>
+    <section className={`dash ${editingNow ? "is-editing" : ""} ${narrow ? "is-narrow" : ""}`}>
       <div className="dash-bar">
         <div className="dash-tabs" role="tablist" aria-label="Tableros">
           {dashboards.map((d) => (
@@ -111,7 +117,7 @@ export function DashboardView({ ctx }: { ctx: PanelCtx }) {
               {d.name}
             </button>
           ))}
-          {editing && (
+          {editingNow && (
             <button
               className="dash-tab add"
               onClick={() => {
@@ -131,7 +137,7 @@ export function DashboardView({ ctx }: { ctx: PanelCtx }) {
           )}
         </div>
         <div className="dash-actions">
-          {editing && (
+          {editingNow && (
             <>
               <label className="dash-name">
                 Nombre
@@ -235,7 +241,7 @@ export function DashboardView({ ctx }: { ctx: PanelCtx }) {
         {dash.panels.length === 0 && (
           <p className="muted pad">
             Tablero vacío.{" "}
-            {editing
+            {editingNow
               ? "Agrega paneles con «+ Panel…»."
               : "Pulsa «Editar» para agregar paneles."}
           </p>
@@ -244,20 +250,24 @@ export function DashboardView({ ctx }: { ctx: PanelCtx }) {
           <div className="dash-stack">
             {[...dash.layout]
               .sort((a, b) => a.y - b.y || a.x - b.x)
-              .map((g) => (
-                <div
-                  key={g.i}
-                  style={{ height: g.h * (ROW_PX + MARGIN) - MARGIN }}
-                >
-                  <PanelFrame
-                    dash={dash}
-                    id={g.i}
-                    ctx={ctx}
-                    editing={editing}
-                    update={update}
-                  />
-                </div>
-              ))}
+              .map((g) => {
+                const kind = dash.panels.find((p) => p.id === g.i)?.kind;
+                if (!kind) return null;
+                return (
+                  <div
+                    key={g.i}
+                    className={`stack-item stack-${kind} ${HALF_WIDTH.has(kind) ? "half" : ""}`}
+                  >
+                    <PanelFrame
+                      dash={dash}
+                      id={g.i}
+                      ctx={ctx}
+                      editing={false}
+                      update={update}
+                    />
+                  </div>
+                );
+              })}
           </div>
         )}
         {mounted && !narrow && (
@@ -271,11 +281,11 @@ export function DashboardView({ ctx }: { ctx: PanelCtx }) {
               containerPadding: [0, 0],
             }}
             dragConfig={{
-              enabled: editing,
+              enabled: editingNow,
               handle: ".panel-head",
               cancel: ".panel-x, .panel-title-input",
             }}
-            resizeConfig={{ enabled: editing, handles: ["se"] }}
+            resizeConfig={{ enabled: editingNow, handles: ["se"] }}
             onLayoutChange={(layout) => {
               const next: GridItem[] = layout.map(({ i, x, y, w, h }) => ({
                 i,
@@ -305,7 +315,7 @@ export function DashboardView({ ctx }: { ctx: PanelCtx }) {
                   dash={dash}
                   id={g.i}
                   ctx={ctx}
-                  editing={editing}
+                  editing={editingNow}
                   update={update}
                 />
               </div>
