@@ -14,10 +14,12 @@ interface SiteConfig {
   org: string;
   bucket: string;
   grafanaUrl: string;
+  /** true en la versión pública (Cloudflare): solo lectura y sin Grafana. Lo decide Caddy. */
+  readOnly: boolean;
 }
 
 /** Si no hay config.json (p. ej. vite preview), se intenta con los valores de .env.example. */
-const FALLBACK: SiteConfig = { org: "ductobot", bucket: "ductobot", grafanaUrl: "" };
+const FALLBACK: SiteConfig = { org: "ductobot", bucket: "ductobot", grafanaUrl: "", readOnly: false };
 const RUN_KEY = "ductobot.corrida";
 const RUNS_REFRESH_MS = 10_000;
 /** Valor del selector que sigue siempre a la corrida más reciente. */
@@ -69,7 +71,12 @@ export default function App() {
     fetch("./config.json", { cache: "no-store" })
       .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`))))
       .then((c: Partial<SiteConfig>) =>
-        setConfig({ org: c.org || FALLBACK.org, bucket: c.bucket || FALLBACK.bucket, grafanaUrl: c.grafanaUrl ?? "" }),
+        setConfig({
+          org: c.org || FALLBACK.org,
+          bucket: c.bucket || FALLBACK.bucket,
+          grafanaUrl: c.grafanaUrl ?? "",
+          readOnly: c.readOnly === true,
+        }),
       )
       .catch((e) => {
         setConfigError(e instanceof Error ? e.message : String(e));
@@ -161,13 +168,14 @@ export default function App() {
   const leaks = useMemo(() => leaksFrom(fugas, now), [fugas, now]);
   // clic en la fuga ya elegida = quitar la selección
   const pickLeak = useCallback((t: number) => setLeak((cur) => (cur === t ? NaN : t)), []);
+  const readOnly = config?.readOnly ?? false;
   const ctx: PanelCtx = useMemo(
-    () => ({ session, now, seek, live: liveFollow, polling, wallNow, seen: status.seen, fields, leaks, leak, pickLeak }),
-    [session, now, seek, liveFollow, polling, wallNow, status.seen, fields, leaks, leak, pickLeak],
+    () => ({ session, now, seek, live: liveFollow, polling, wallNow, seen: status.seen, fields, leaks, leak, pickLeak, readOnly }),
+    [session, now, seek, liveFollow, polling, wallNow, status.seen, fields, leaks, leak, pickLeak, readOnly],
   );
   const freshLeak = newestLeak(leaks, now);
 
-  const grafana = config
+  const grafana = config && !readOnly
     ? grafanaLink(
         grafanaBase(config.grafanaUrl, location),
         session.t0 || wallNow - 15 * 60_000,

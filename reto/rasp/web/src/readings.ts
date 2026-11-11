@@ -19,6 +19,8 @@ export interface PanelCtx {
   /** Fuga seleccionada (su instante en ms; NaN = ninguna). Se comparte entre Tubería, Fugas y Perfil. */
   leak: number;
   pickLeak: (t: number) => void;
+  /** Versión pública (ductobot.dev por Cloudflare): sin acciones que escriban, como «Marcar fuga». */
+  readOnly?: boolean;
 }
 
 // ─── umbrales (los mismos que el dashboard de Grafana) ───

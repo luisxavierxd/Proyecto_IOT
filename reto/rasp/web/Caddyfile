@@ -3,18 +3,27 @@
 # - Sirve el build estático (/srv).
 # - Reenvía SOLO "POST /api/v2/query" a InfluxDB e inyecta el token del lado del servidor.
 #   Cualquier otra ruta /api/* (write, delete, buckets…) se rechaza con 403.
-# - /config.json entrega org, bucket y la URL de Grafana (sin secretos).
+# - /config.json entrega org, bucket, la URL de Grafana y si la página es de solo lectura (sin secretos).
 # - /video/* va al servicio de video de la Pi (GoPro, puerto 8090 del host): GET para todo (stream,
 #   snapshot, estado, fotos) y POST solo para /video/captura. Lo demás responde 403.
 #
+# Dos versiones en el mismo puerto:
+# - Equipo (red local y Tailscale): todo lo de arriba, con Grafana y «Marcar fuga».
+# - Pública (ductobot.dev, por el túnel de Cloudflare): solo lectura. Se reconoce porque Cloudflare
+#   agrega Cf-Ray / Cf-Connecting-Ip a cada petición (y quien entra por internet no puede quitarlos).
+#   Usa un token de InfluxDB de solo lectura, rechaza consultas Flux con `import` o `host:` (con eso
+#   una consulta podría hacer peticiones desde la Pi a otras máquinas), solo permite GET en el video
+#   y config.json dice readOnly: la página oculta Grafana y «Marcar fuga».
+#
 # Variables de entorno (las pone docker-compose.yml):
-#   INFLUX_URL         http://influxdb:8086 (servicio de InfluxDB del mismo compose)
-#   INFLUX_READ_TOKEN  token de InfluxDB (de preferencia de solo lectura)
-#   INFLUX_ORG         org de InfluxDB
-#   INFLUX_BUCKET      bucket (ductobot)
-#   GRAFANA_URL        opcional; vacío = la página usa http://<misma máquina>:3001
-#   VIDEO_URL          servicio de video (http://host.docker.internal:8090, el host de la Pi)
-#   PORT               puerto de escucha (80 por defecto)
+#   INFLUX_URL           http://influxdb:8086 (servicio de InfluxDB del mismo compose)
+#   INFLUX_READ_TOKEN    token de InfluxDB para la versión del equipo
+#   INFLUX_PUBLIC_TOKEN  token de SOLO LECTURA del bucket, para la versión pública
+#   INFLUX_ORG           org de InfluxDB
+#   INFLUX_BUCKET        bucket (ductobot)
+#   GRAFANA_URL          opcional; vacío = la página usa http://<misma máquina>:3001
+#   VIDEO_URL            servicio de video (http://host.docker.internal:8090, el host de la Pi)
+#   PORT                 puerto de escucha (80 por defecto)
 
 # Servicio de video. flush_interval -1: el MJPEG sale cuadro por cuadro, sin buffer.
 (video_proxy) {
@@ -24,19 +33,68 @@
 	}
 }
 
+# Consulta a InfluxDB con el token que se le pase
+(influx_query) {
+	reverse_proxy {$INFLUX_URL:http://influxdb:8086} {
+		header_up Host {upstream_hostport}
+		header_up Authorization "Token {args[0]}"
+		header_up -Cookie
+	}
+}
+
 :{$PORT:80} {
 	encode gzip
 
+	@publico expression header({'Cf-Ray': ['*']}) || header({'Cf-Connecting-Ip': ['*']})
+
+	# ─── Versión pública (Cloudflare): solo lectura ───
+	handle @publico {
+		request_body {
+			max_size 64KB
+		}
+
+		@query_ok {
+			method POST
+			path /api/v2/query
+			expression !{http.request.body}.matches('import|host\\s*:')
+		}
+		handle @query_ok {
+			import influx_query {$INFLUX_PUBLIC_TOKEN}
+		}
+		handle /api/* {
+			respond "Versión pública: solo consultas de lectura." 403
+		}
+
+		handle_path /video/* {
+			@lectura method GET HEAD
+			handle @lectura {
+				import video_proxy
+			}
+			handle {
+				respond "Versión pública: el video es solo de lectura." 403
+			}
+		}
+
+		handle /config.json {
+			header Content-Type application/json
+			header Cache-Control no-store
+			respond `{"org":"{$INFLUX_ORG}","bucket":"{$INFLUX_BUCKET}","grafanaUrl":"","readOnly":true}` 200
+		}
+
+		handle {
+			root * /srv
+			try_files {path} /index.html
+			file_server
+		}
+	}
+
+	# ─── Versión del equipo (red local y Tailscale) ───
 	@query {
 		method POST
 		path /api/v2/query
 	}
 	handle @query {
-		reverse_proxy {$INFLUX_URL:http://influxdb:8086} {
-			header_up Host {upstream_hostport}
-			header_up Authorization "Token {$INFLUX_READ_TOKEN}"
-			header_up -Cookie
-		}
+		import influx_query {$INFLUX_READ_TOKEN}
 	}
 
 	handle /api/* {
@@ -63,7 +121,7 @@
 	handle /config.json {
 		header Content-Type application/json
 		header Cache-Control no-store
-		respond `{"org":"{$INFLUX_ORG}","bucket":"{$INFLUX_BUCKET}","grafanaUrl":"{$GRAFANA_URL}"}` 200
+		respond `{"org":"{$INFLUX_ORG}","bucket":"{$INFLUX_BUCKET}","grafanaUrl":"{$GRAFANA_URL}","readOnly":false}` 200
 	}
 
 	handle {

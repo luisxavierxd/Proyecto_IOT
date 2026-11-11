@@ -218,9 +218,11 @@ export function VideoPanel({ ctx }: { ctx: PanelCtx }) {
         >
           Foto
         </a>
-        <button className="btn small primary vid-btn" disabled={!online || busy} onClick={() => void mark()}>
-          {busy ? "Marcando…" : "Marcar fuga"}
-        </button>
+        {!ctx.readOnly && (
+          <button className="btn small primary vid-btn" disabled={!online || busy} onClick={() => void mark()}>
+            {busy ? "Marcando…" : "Marcar fuga"}
+          </button>
+        )}
       </div>
 
       {toast && (
@@ -459,7 +461,7 @@ export function LeaksPanel({ ctx }: { ctx: PanelCtx }) {
     return (
       <div className="leaks-empty">
         <p className="muted">Sin fugas registradas en esta corrida.</p>
-        <p className="hint">Aparecen aquí cuando la cámara o el TDS detectan una, o con «Marcar fuga» en el video.</p>
+        <p className="hint">Aparecen aquí cuando la cámara o el TDS detectan una, o con «Marcar fuga» en el video (en la red del equipo).</p>
       </div>
     );
 

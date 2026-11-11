@@ -96,6 +96,9 @@ services:
       - INFLUX_URL=http://influxdb:8086
       # de preferencia un token de solo lectura; si no hay, usa el de admin
       - INFLUX_READ_TOKEN=${INFLUX_READ_TOKEN:-${INFLUX_TOKEN}}
+      # versión pública (ductobot.dev por Cloudflare): token de SOLO LECTURA del bucket.
+      # Vacío = la versión pública no puede leer datos (nunca cae al de admin)
+      - INFLUX_PUBLIC_TOKEN=${INFLUX_PUBLIC_TOKEN:-}
       - INFLUX_ORG=${INFLUX_ORG}
       - INFLUX_BUCKET=ductobot
       # vacío = el botón "Abrir en Grafana" usa http://<misma máquina>:3001
