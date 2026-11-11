@@ -1,0 +1,15 @@
+roto
+tubo_atravesado
+fractura
+tuberia_agua_atravesada
+deformacion
+infiltracion
+objeto
+raices
+animal_persona
+goteo
+junta_desplazada
+colapso
+grasa_toallitas
+obstruccion
+grieta

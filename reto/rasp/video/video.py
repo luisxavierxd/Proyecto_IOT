@@ -84,6 +84,26 @@ def keepalive() -> None:
 
 
 # ─── Detector (opcional) ───
+def coral_listo(intentos: int = 4) -> bool:
+    """Abre el Coral en un proceso aparte hasta que responda.
+
+    Recién conectado (o después de un reinicio), el primer intento de abrirlo falla: se le sube el firmware y
+    se vuelve a conectar al USB (1a6e:089a → 18d1:9302). Si ese intento fallido ocurre dentro de este proceso,
+    libedgetpu se queda con una transferencia USB colgada y luego tumba el proceso entero
+    ("HandleQueuedBulkIn transfer in failed"). En un proceso aparte, al terminar suelta el USB limpio.
+    """
+    import sys
+
+    prueba = "from ai_edge_litert.interpreter import load_delegate; load_delegate('libedgetpu.so.1')"
+    for intento in range(1, intentos + 1):
+        r = subprocess.run([sys.executable, "-c", prueba], capture_output=True, timeout=30)
+        if r.returncode == 0:
+            return True
+        log.info("detector: el Coral no abrió (intento %d de %d); reintentando", intento, intentos)
+        time.sleep(2)
+    return False
+
+
 class Detector:
     """Modelo SSD de TFLite en el Coral (o en CPU si el modelo no está compilado para Edge TPU)."""
 
@@ -100,6 +120,8 @@ class Detector:
             log.warning("detector: falta ai-edge-litert (pip install ai-edge-litert)")
             return
         try:
+            if not coral_listo():
+                raise RuntimeError("el Coral no respondió")
             self.itp = Interpreter(model_path=str(MODELO), experimental_delegates=[load_delegate("libedgetpu.so.1")])
             self.modo = "coral"
         except (ValueError, OSError, RuntimeError) as exc:
@@ -129,12 +151,15 @@ class Detector:
             return []
         import numpy as np
 
+        detalles = self.itp.get_output_details()
+        if len(detalles) == 1:
+            return self._detectar_yolo(img, detalles[0])
         x = np.asarray(img.resize(self.tam), dtype=self.tipo)[None, ...]
         self.itp.set_tensor(self.indice_entrada, x)
         self.itp.invoke()
         # Salidas de un SSD con postproceso: cajas [1,N,4], clases [1,N], puntajes [1,N], conteo [1].
         # El orden cambia según cómo se exportó; se reconocen por forma y por valores.
-        salidas = [self.itp.get_tensor(d["index"]) for d in self.itp.get_output_details()]
+        salidas = [self.itp.get_tensor(d["index"]) for d in detalles]
         cajas = next(s for s in salidas if s.ndim == 3)[0]
         planas = [s[0] for s in salidas if s.ndim == 2]
         clases, puntajes = planas[0], planas[1]
@@ -146,6 +171,51 @@ class Detector:
                 res.append({"clase": self.etiquetas.get(int(c), str(int(c))), "score": round(float(p), 3),
                             "x": float(x0), "y": float(y0), "w": float(x1 - x0), "h": float(y1 - y0)})
         return res
+
+    def _detectar_yolo(self, img: Image.Image, salida: dict) -> list[dict]:
+        """YOLOv8 exportado por Ultralytics (format=edgetpu): una sola salida [1, 4+clases, N] sin NMS.
+        Las cajas vienen como centro x, centro y, ancho, alto, ya en fracción de la imagen (0 a 1)."""
+        import numpy as np
+
+        # La entrada int8 representa la imagen en 0..1: se cuantiza con la escala y el cero del modelo
+        x = np.asarray(img.resize(self.tam), dtype=np.float32)[None, ...] / 255.0
+        escala, cero = self.itp.get_input_details()[0]["quantization"]
+        if self.tipo != np.float32 and escala:
+            x = np.clip(np.round(x / escala + cero), np.iinfo(self.tipo).min, np.iinfo(self.tipo).max)
+        self.itp.set_tensor(self.indice_entrada, x.astype(self.tipo))
+        self.itp.invoke()
+        y = self.itp.get_tensor(salida["index"])[0].astype(np.float32)
+        escala, cero = salida["quantization"]
+        if escala:
+            y = (y - cero) * escala
+        cajas, puntajes_clase = y[:4].T, y[4:].T          # [N,4], [N,clases]
+        clases = puntajes_clase.argmax(1)
+        puntajes = puntajes_clase.max(1)
+        orden = np.argsort(-puntajes)
+        orden = orden[puntajes[orden] >= UMBRAL]
+        # NMS sencillo: se queda con la caja más segura y descarta las que se le encimen más de 45 %
+        elegidas: list[int] = []
+        for i in orden:
+            if all(_iou(cajas[i], cajas[j]) < 0.45 for j in elegidas):
+                elegidas.append(int(i))
+            if len(elegidas) == 20:
+                break
+        res = []
+        for i in elegidas:
+            cx, cy, w, h = (float(v) for v in cajas[i])
+            res.append({"clase": self.etiquetas.get(int(clases[i]), str(int(clases[i]))),
+                        "score": round(float(puntajes[i]), 3),
+                        "x": max(0.0, cx - w / 2), "y": max(0.0, cy - h / 2), "w": w, "h": h})
+        return res
+
+
+def _iou(a, b) -> float:
+    """Intersección sobre unión de dos cajas (centro x, centro y, ancho, alto)."""
+    ax0, ay0, ax1, ay1 = a[0] - a[2] / 2, a[1] - a[3] / 2, a[0] + a[2] / 2, a[1] + a[3] / 2
+    bx0, by0, bx1, by1 = b[0] - b[2] / 2, b[1] - b[3] / 2, b[0] + b[2] / 2, b[1] + b[3] / 2
+    inter = max(0.0, min(ax1, bx1) - max(ax0, bx0)) * max(0.0, min(ay1, by1) - max(ay0, by0))
+    union = a[2] * a[3] + b[2] * b[3] - inter
+    return inter / union if union > 0 else 0.0
 
 
 # ─── Video ───
