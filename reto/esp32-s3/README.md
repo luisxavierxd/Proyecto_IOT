@@ -218,7 +218,9 @@ Ojo con DB8 y DB9: van a GPIO **8** y **3**, no en orden. Si están al revés, l
 | `include/paquete_boya.h` | Formato de los mensajes ESP-NOW con la boya. **Copia exacta** de `reto/esp32/include/paquete_boya.h` |
 | `include/ui.h` | Funciones de la UI y los botones (`Boton`) |
 | `src/main.cpp` | `setup()` / `loop()`: espera al SSD1963, calibra el touch, arranca LVGL; flags de compilación |
-| `src/ui.cpp` | El dashboard en LVGL (encabezado, Estado, Video). Umbrales de TDS arriba del archivo |
+| `src/ui.cpp` | El dashboard en LVGL (encabezado, Estado, Video). Colores de marca y umbrales de TDS arriba del archivo |
+| `src/fuentes/` | Open Sans (la letra del manual de marca) convertida para LVGL en 14, 18, 24, 32 y 48 px, con los íconos `LV_SYMBOL_*` incluidos. Son archivos generados: ver [Colores y letra](#colores-y-letra) |
+| `src/logo_ductobot.c` | Logo oficial (35×40, RGB565 + transparencia) para el encabezado |
 | `src/enlace_pi.cpp` | Protocolo JSON con la Pi |
 | `src/enlace_boya.cpp` | ESP-NOW: recibe los paquetes de la boya, calcula RSSI y pérdidas, le manda los comandos (luz) |
 | `src/simulacion.cpp` | Boya falsa dentro de la S3 (ciclo de 60 s), solo con `USAR_SIMULACION 1` para probar sin boya |
@@ -315,12 +317,18 @@ Si no llega un `t=pi` en **2.5 s**, la pantalla marca **PI SIN ENLACE**. Para pr
 
 ## Pantallas
 
-El **encabezado** se ve siempre: logo DUCTOBOT, pestañas **ESTADO** / **VIDEO**, LEDs **PI** y **BOYA** (verde = enlace bien) y un reloj con el tiempo desde que arrancó. Debajo aparece una franja roja si falta la Pi o la boya. Un círculo amarillo sigue al dedo mientras se toca (sirve para ver si la calibración es buena).
+El **encabezado** se ve siempre: logo y nombre DUCTO-BOT, pestañas **ESTADO** / **VIDEO**, LEDs **PI** y **BOYA** (verde = enlace bien) y un reloj con el tiempo desde que arrancó. Debajo aparece una franja roja si falta la Pi o la boya. Un círculo amarillo sigue al dedo mientras se toca (sirve para ver si la calibración es buena).
 
 | Pantalla | Qué muestra |
 |---|---|
 | **Estado** | Tarjeta **SENSORES**: brújula con aguja, rumbo («245° SO»), distancia, velocidad, TDS en color (verde < 600, ámbar 600–900, rojo > 900), caja de alarma y la señal de la boya. Tarjeta **RASPBERRY PI 5**: chips GoPro, Coral, Internet, Tailscale, FPS de inferencia, detecciones y barra de temperatura del CPU. Abajo, **TDS A LO LARGO DE LA TUBERÍA**: un punto cada 10 cm, el eje X crece de 10 en 10 m y se borra al empezar otra corrida; junto a ella, cuántas fugas van y a qué metro fue la última |
 | **Video** | Ventana de 480×270 (por ahora un marcador: el video real se ve en la web) con un recuadro de detección de ejemplo. Botones: **Estado** (regresa), **Marcar fuga** (la Pi registra una fuga manual con foto), **Detección ON/OFF**, **Luz** y **Detener** (estos tres solo se registran como eventos en la Pi por ahora) |
+
+### Colores y letra
+
+Siguen el manual de marca (está en `notes/`, fuera del repo): azul `#0092D4` para rellenos (pestaña activa, línea del encabezado, botón Luz), celeste `#99DDF8` para lo que se destaca sobre fondo oscuro (aguja, FPS, gráfica de TDS) y blanco para el texto; el fondo es el azul muy oscuro del tema "Pits" de la web. Verde, ámbar y rojo se quedan porque significan algo (TDS, enlaces, alarmas). Todo está en los `#define C_...` de `src/ui.cpp`.
+
+La letra es **Open Sans** (SemiBold en 14 y 18 px, Bold en 24, 32 y 48). LVGL no lee archivos de fuente, por eso se convierten a `.c` con [lv_font_conv](https://github.com/lvgl/lv_font_conv) (la herramienta oficial de LVGL). Solo hace falta repetirlo para agregar un tamaño o letras; el comando exacto de cada una está en la línea `Opts:` al inicio de su archivo. La de 48 px solo tiene dígitos, punto y guion, para no gastar flash.
 
 ## Touch y calibración
 

@@ -8,17 +8,29 @@
 #include "estado.h"
 #include "ui.h"
 
+// ── Fuentes e imágenes (src/fuentes/ y src/logo_ductobot.c) ────────────────
+// Open Sans, la tipografía del manual de marca, con los íconos LV_SYMBOL_* de LVGL incluidos
+LV_FONT_DECLARE(open_sans_14);
+LV_FONT_DECLARE(open_sans_18);
+LV_FONT_DECLARE(open_sans_24);
+LV_FONT_DECLARE(open_sans_32);
+LV_FONT_DECLARE(open_sans_48);   // solo dígitos, punto y guion (fps y detecciones)
+LV_IMAGE_DECLARE(logo_ductobot);
+
 // ── Colores ─────────────────────────────────────────────────────────────────
-#define C_FONDO   lv_color_hex(0x0B0F14)
-#define C_PANEL   lv_color_hex(0x151B23)
-#define C_BORDE   lv_color_hex(0x263040)
-#define C_ETIQUETA lv_color_hex(0x8A96A8)
-#define C_TEXTO   lv_color_hex(0xE6EDF3)
-#define C_ACENTO  lv_color_hex(0x00C8FF)
+// Manual de marca: azul #0092D4, celeste #99DDF8 y blanco. Fondo azul muy oscuro, igual que el tema
+// "Pits" de la web. Verde/ámbar/rojo se quedan porque significan algo (TDS, enlaces, alarmas).
+#define C_FONDO   lv_color_hex(0x071B29)
+#define C_PANEL   lv_color_hex(0x0C2534)
+#define C_BORDE   lv_color_hex(0x1D4054)
+#define C_ETIQUETA lv_color_hex(0xA6C1CF)
+#define C_TEXTO   lv_color_hex(0xFFFFFF)
+#define C_ACENTO  lv_color_hex(0x0092D4)   // rellenos: pestaña activa, línea del encabezado, botones
+#define C_CIELO   lv_color_hex(0x99DDF8)   // acento sobre fondo oscuro: números destacados, aguja, gráfica
 #define C_VERDE   lv_color_hex(0x2ECC71)
 #define C_AMBAR   lv_color_hex(0xF5A623)
 #define C_ROJO    lv_color_hex(0xFF4D4D)
-#define C_APAGADO lv_color_hex(0x323C4A)
+#define C_APAGADO lv_color_hex(0x24495E)
 
 #define ALTO_ENCABEZADO 52
 #define FILAS_BUFFER 48   // LVGL dibuja la pantalla en franjas de 800 x 48
@@ -97,7 +109,7 @@ static lv_obj_t *tarjeta(lv_obj_t *padre, int x, int y, int w, int h, const char
     lv_obj_set_style_border_width(c, 1, 0);
     lv_obj_set_style_radius(c, 10, 0);
     lv_obj_set_style_pad_all(c, 12, 0);
-    lv_obj_t *t = texto(c, &lv_font_montserrat_14, C_ETIQUETA, titulo);
+    lv_obj_t *t = texto(c, &open_sans_14, C_ETIQUETA, titulo);
     lv_obj_set_style_text_letter_space(t, 2, 0);
     lv_obj_set_pos(t, 0, 0);
     return c;
@@ -106,9 +118,9 @@ static lv_obj_t *tarjeta(lv_obj_t *padre, int x, int y, int w, int h, const char
 // Etiqueta chica arriba + valor grande abajo; regresa el valor
 static lv_obj_t *dato(lv_obj_t *padre, int x, int y, const char *nombre)
 {
-    lv_obj_t *k = texto(padre, &lv_font_montserrat_14, C_ETIQUETA, nombre);
+    lv_obj_t *k = texto(padre, &open_sans_14, C_ETIQUETA, nombre);
     lv_obj_set_pos(k, x, y);
-    lv_obj_t *v = texto(padre, &lv_font_montserrat_24, C_TEXTO, "--");
+    lv_obj_t *v = texto(padre, &open_sans_24, C_TEXTO, "--");
     lv_obj_set_pos(v, x, y + 16);
     return v;
 }
@@ -163,7 +175,7 @@ static void enlace(lv_obj_t *padre, int x, const char *nombre, lv_obj_t **led)
 {
     *led = caja(padre, x, 20, 12, 12);
     lv_obj_set_style_radius(*led, LV_RADIUS_CIRCLE, 0);
-    lv_obj_t *l = texto(padre, &lv_font_montserrat_18, C_TEXTO, nombre);
+    lv_obj_t *l = texto(padre, &open_sans_18, C_TEXTO, nombre);
     lv_obj_set_pos(l, x + 20, 15);
 }
 
@@ -176,7 +188,7 @@ static lv_obj_t *pestana(lv_obj_t *padre, int x, const char *txt)
 {
     lv_obj_t *t = caja(padre, x, 10, 110, 32);
     lv_obj_set_style_radius(t, 16, 0);
-    lv_obj_t *l = texto(t, &lv_font_montserrat_14, C_TEXTO, txt);
+    lv_obj_t *l = texto(t, &open_sans_14, C_TEXTO, txt);
     lv_obj_center(l);
     lv_obj_add_event_cb(t, tab_cb, LV_EVENT_CLICKED, NULL);
     return t;
@@ -189,18 +201,21 @@ static void crear_encabezado()
     lv_obj_set_style_bg_opa(h, LV_OPA_COVER, 0);
     lv_obj_set_style_border_side(h, LV_BORDER_SIDE_BOTTOM, 0);
     lv_obj_set_style_border_color(h, C_ACENTO, 0);
-    lv_obj_set_style_border_width(h, 2, 0);
+    lv_obj_set_style_border_width(h, 3, 0);
 
-    lv_obj_t *t = texto(h, &lv_font_montserrat_24, C_ACENTO, "DUCTOBOT");
-    lv_obj_set_style_text_letter_space(t, 3, 0);
-    lv_obj_set_pos(t, 16, 12);
+    lv_obj_t *logo = lv_image_create(h);
+    lv_image_set_src(logo, &logo_ductobot);
+    lv_obj_set_pos(logo, 12, (ALTO_ENCABEZADO - 3 - 40) / 2);
+    lv_obj_t *t = texto(h, &open_sans_24, C_TEXTO, "DUCTO-BOT");
+    lv_obj_set_style_text_letter_space(t, 2, 0);
+    lv_obj_align_to(t, logo, LV_ALIGN_OUT_RIGHT_MID, 10, 0);
 
-    tab_estado = pestana(h, 210, LV_SYMBOL_HOME "  ESTADO");
-    tab_video = pestana(h, 330, LV_SYMBOL_VIDEO "  VIDEO");
-    enlace(h, 480, "PI", &led_pi);
-    enlace(h, 560, "BOYA", &led_boya);
+    tab_estado = pestana(h, 226, LV_SYMBOL_HOME "  ESTADO");
+    tab_video = pestana(h, 342, LV_SYMBOL_VIDEO "  VIDEO");
+    enlace(h, 488, "PI", &led_pi);
+    enlace(h, 562, "BOYA", &led_boya);
 
-    reloj = texto(h, &lv_font_montserrat_24, C_TEXTO, "00:00:00");
+    reloj = texto(h, &open_sans_24, C_TEXTO, "00:00:00");
     lv_obj_align(reloj, LV_ALIGN_RIGHT_MID, -16, 0);
     // Mantener presionado el reloj 3 s = recalibrar el touch
     lv_obj_add_flag(reloj, LV_OBJ_FLAG_CLICKABLE);
@@ -216,12 +231,12 @@ static void crear_encabezado()
     banner = caja(lv_layer_top(), 0, ALTO_ENCABEZADO, PANTALLA_ANCHO, 36);
     lv_obj_set_style_bg_color(banner, C_ROJO, 0);
     lv_obj_set_style_bg_opa(banner, LV_OPA_90, 0);
-    banner_txt = texto(banner, &lv_font_montserrat_18, lv_color_white(), "");
+    banner_txt = texto(banner, &open_sans_18, lv_color_white(), "");
     lv_obj_center(banner_txt);
     lv_obj_remove_flag(banner, LV_OBJ_FLAG_CLICKABLE);   // que los toques pasen a la pantalla de abajo
     lv_obj_add_flag(banner, LV_OBJ_FLAG_HIDDEN);
 
-    aviso = texto(lv_layer_top(), &lv_font_montserrat_18, lv_color_white(), "");
+    aviso = texto(lv_layer_top(), &open_sans_18, lv_color_white(), "");
     lv_obj_set_style_bg_color(aviso, C_BORDE, 0);
     lv_obj_set_style_bg_opa(aviso, LV_OPA_COVER, 0);
     lv_obj_set_style_radius(aviso, 8, 0);
@@ -242,7 +257,7 @@ static void crear_pantalla_estado()
     caja_alarma = caja(b, 241, -2, 120, 24);
     lv_obj_set_style_bg_color(caja_alarma, C_ROJO, 0);
     lv_obj_set_style_radius(caja_alarma, 12, 0);
-    lv_obj_t *al = texto(caja_alarma, &lv_font_montserrat_14, lv_color_white(), LV_SYMBOL_WARNING " ALARMA");
+    lv_obj_t *al = texto(caja_alarma, &open_sans_14, lv_color_white(), LV_SYMBOL_WARNING " ALARMA");
     lv_obj_center(al);
     lv_obj_add_flag(caja_alarma, LV_OBJ_FLAG_HIDDEN);
 
@@ -256,14 +271,14 @@ static void crear_pantalla_estado()
     static const lv_align_t lugar[4] = {LV_ALIGN_TOP_MID, LV_ALIGN_RIGHT_MID, LV_ALIGN_BOTTOM_MID, LV_ALIGN_LEFT_MID};
     static const int dx[4] = {0, -6, 0, 6}, dy[4] = {4, 0, -4, 0};
     for (int i = 0; i < 4; i++) {
-        lv_obj_t *l = texto(br, &lv_font_montserrat_14, i == 0 ? C_ROJO : C_ETIQUETA, cardinales[i]);
+        lv_obj_t *l = texto(br, &open_sans_14, i == 0 ? C_ROJO : C_ETIQUETA, cardinales[i]);
         lv_obj_align(l, lugar[i], dx[i], dy[i]);
     }
     aguja = lv_line_create(br);
     lv_obj_set_size(aguja, 100, 100);
     lv_obj_center(aguja);
     lv_obj_set_style_line_width(aguja, 5, 0);
-    lv_obj_set_style_line_color(aguja, C_ACENTO, 0);
+    lv_obj_set_style_line_color(aguja, C_CIELO, 0);
     lv_obj_set_style_line_rounded(aguja, true, 0);
     lv_obj_t *centro = caja(br, 0, 0, 12, 12);
     lv_obj_set_style_radius(centro, LV_RADIUS_CIRCLE, 0);
@@ -272,13 +287,13 @@ static void crear_pantalla_estado()
     txt_rumbo = dato(b, 0, 168, "RUMBO");
 
     txt_distancia = dato(b, 160, 26, "DISTANCIA");
-    lv_obj_set_style_text_font(txt_distancia, &lv_font_montserrat_32, 0);
+    lv_obj_set_style_text_font(txt_distancia, &open_sans_32, 0);
     txt_velocidad = dato(b, 160, 84, "VELOCIDAD");
     txt_tds = dato(b, 160, 138, "TDS");
-    lv_obj_set_style_text_font(txt_tds, &lv_font_montserrat_32, 0);
+    lv_obj_set_style_text_font(txt_tds, &open_sans_32, 0);
 
     // Enlace con la boya, en chico abajo
-    txt_enlace = texto(b, &lv_font_montserrat_14, C_ETIQUETA, "");
+    txt_enlace = texto(b, &open_sans_14, C_ETIQUETA, "");
     lv_obj_set_pos(txt_enlace, 0, 222);
 
     // Tarjeta de la Raspberry Pi
@@ -287,35 +302,35 @@ static void crear_pantalla_estado()
     for (int i = 0; i < 4; i++) {
         chip[i] = caja(p, i * 90, 26, 83, 30);
         lv_obj_set_style_radius(chip[i], 15, 0);
-        lv_obj_t *l = texto(chip[i], &lv_font_montserrat_14, lv_color_white(), nombres[i]);
+        lv_obj_t *l = texto(chip[i], &open_sans_14, lv_color_white(), nombres[i]);
         lv_obj_center(l);
     }
-    lv_obj_t *fl = texto(p, &lv_font_montserrat_14, C_ETIQUETA, "INFERENCIA");
+    lv_obj_t *fl = texto(p, &open_sans_14, C_ETIQUETA, "INFERENCIA");
     lv_obj_set_pos(fl, 0, 72);
-    txt_fps = texto(p, &lv_font_montserrat_48, C_ACENTO, "--");
+    txt_fps = texto(p, &open_sans_48, C_CIELO, "--");
     lv_obj_set_pos(txt_fps, 0, 90);
-    lv_obj_t *fu = texto(p, &lv_font_montserrat_14, C_ETIQUETA, "fps");   // debajo del número (a la derecha lo tapaba)
+    lv_obj_t *fu = texto(p, &open_sans_14, C_ETIQUETA, "fps");   // debajo del número (a la derecha lo tapaba)
     lv_obj_set_pos(fu, 0, 144);
 
     txt_detecciones = dato(p, 200, 72, "DETECCIONES");
-    lv_obj_set_style_text_font(txt_detecciones, &lv_font_montserrat_48, 0);
+    lv_obj_set_style_text_font(txt_detecciones, &open_sans_48, 0);
 
-    lv_obj_t *tl = texto(p, &lv_font_montserrat_14, C_ETIQUETA, "TEMPERATURA CPU");
+    lv_obj_t *tl = texto(p, &open_sans_14, C_ETIQUETA, "TEMPERATURA CPU");
     lv_obj_set_pos(tl, 0, 170);
     barra_temp = lv_bar_create(p);
     lv_obj_set_size(barra_temp, 260, 16);
     lv_obj_set_pos(barra_temp, 0, 200);
     lv_bar_set_range(barra_temp, 30, 90);
     lv_obj_set_style_bg_color(barra_temp, C_APAGADO, LV_PART_MAIN);
-    txt_temp = texto(p, &lv_font_montserrat_24, C_TEXTO, "--");
+    txt_temp = texto(p, &open_sans_24, C_TEXTO, "--");
     lv_obj_set_pos(txt_temp, 275, 194);
 
     // Perfil: TDS (eje Y, 0..1200 ppm) contra distancia recorrida (eje X, crece solo)
     int yc = y0 + alto + 10;
     lv_obj_t *c = tarjeta(scr_estado, 10, yc, 780, PANTALLA_ALTO - yc - 10, "TDS A LO LARGO DE LA TUBERIA");
-    txt_escala_x = texto(c, &lv_font_montserrat_14, C_ETIQUETA, "");
+    txt_escala_x = texto(c, &open_sans_14, C_ETIQUETA, "");
     lv_obj_align(txt_escala_x, LV_ALIGN_TOP_RIGHT, 0, 0);
-    txt_fugas = texto(c, &lv_font_montserrat_14, C_ETIQUETA, "");
+    txt_fugas = texto(c, &open_sans_14, C_ETIQUETA, "");
     lv_obj_align(txt_fugas, LV_ALIGN_TOP_RIGHT, -100, 0);   // a la izquierda de la escala
     grafica = lv_chart_create(c);
     lv_obj_set_pos(grafica, 0, 22);
@@ -331,7 +346,7 @@ static void crear_pantalla_estado()
     lv_obj_set_style_line_color(grafica, C_BORDE, LV_PART_MAIN);
     lv_obj_set_style_line_width(grafica, 2, LV_PART_ITEMS);
     lv_obj_set_style_size(grafica, 0, 0, LV_PART_INDICATOR);
-    serie_tds = lv_chart_add_series(grafica, C_ACENTO, LV_CHART_AXIS_PRIMARY_Y);
+    serie_tds = lv_chart_add_series(grafica, C_CIELO, LV_CHART_AXIS_PRIMARY_Y);
 
     // Líneas de umbral (600 y 900 ppm)
     static const int umbral[2] = {TDS_REGULAR, TDS_MALO};
@@ -371,7 +386,7 @@ static lv_obj_t *boton(lv_obj_t *padre, int y, const char *txt, lv_color_t color
     lv_obj_set_style_bg_color(b, lv_color_lighten(color, 60), LV_STATE_PRESSED);
     lv_obj_set_style_radius(b, 10, 0);
     lv_obj_set_style_shadow_width(b, 0, 0);
-    lv_obj_t *l = texto(b, &lv_font_montserrat_18, lv_color_white(), txt);
+    lv_obj_t *l = texto(b, &open_sans_18, lv_color_white(), txt);
     lv_obj_center(l);
     lv_obj_add_event_cb(b, boton_cb, id == BOTON_DETECCION ? LV_EVENT_VALUE_CHANGED : LV_EVENT_CLICKED, (void *)(intptr_t)id);
     return b;
@@ -384,22 +399,22 @@ static void crear_pantalla_video()
 
     // Video de la GoPro (480x270). Las detecciones ya vienen dibujadas en el cuadro desde la Pi.
     ventana_video = caja(scr_video, vx, vy, 480, 270);
-    lv_obj_set_style_bg_color(ventana_video, lv_color_hex(0x10324A), 0);
+    lv_obj_set_style_bg_color(ventana_video, C_PANEL, 0);
     lv_obj_set_style_bg_grad_color(ventana_video, lv_color_hex(0x05080C), 0);
     lv_obj_set_style_bg_grad_dir(ventana_video, LV_GRAD_DIR_VER, 0);
     lv_obj_set_style_border_color(ventana_video, C_BORDE, 0);
     lv_obj_set_style_border_width(ventana_video, 1, 0);
     lv_obj_set_style_pad_all(ventana_video, 0, 0);
-    txt_sin_video = texto(ventana_video, &lv_font_montserrat_18, C_ETIQUETA, LV_SYMBOL_IMAGE "  Sin video");
+    txt_sin_video = texto(ventana_video, &open_sans_18, C_ETIQUETA, LV_SYMBOL_IMAGE "  Sin video");
     lv_obj_center(txt_sin_video);
     img_video = lv_image_create(ventana_video);
     lv_obj_center(img_video);
     lv_obj_add_flag(img_video, LV_OBJ_FLAG_HIDDEN);
 
 
-    txt_video_info = texto(scr_video, &lv_font_montserrat_18, C_TEXTO, "");
+    txt_video_info = texto(scr_video, &open_sans_18, C_TEXTO, "");
     lv_obj_set_pos(txt_video_info, vx, vy + 270 + 14);
-    txt_video_det = texto(scr_video, &lv_font_montserrat_14, C_ETIQUETA, "");
+    txt_video_det = texto(scr_video, &open_sans_14, C_ETIQUETA, "");
     lv_obj_set_pos(txt_video_det, vx, vy + 270 + 44);
 
     lv_obj_t *lado = caja(scr_video, 505, vy, 285, PANTALLA_ALTO - vy - 10);
@@ -410,7 +425,7 @@ static void crear_pantalla_video()
     lv_obj_add_flag(det, LV_OBJ_FLAG_CHECKABLE);
     lv_obj_add_state(det, LV_STATE_CHECKED);
     lv_obj_set_style_bg_color(det, lv_color_hex(0x238636), LV_STATE_CHECKED);
-    boton(lado, 222, LV_SYMBOL_CHARGE "  Luz", lv_color_hex(0x6E40C9), BOTON_LUZ);
+    boton(lado, 222, LV_SYMBOL_CHARGE "  Luz", C_ACENTO, BOTON_LUZ);
     boton(lado, 296, LV_SYMBOL_STOP "  Detener", lv_color_hex(0xA4262C), BOTON_DETENER);
 }
 
