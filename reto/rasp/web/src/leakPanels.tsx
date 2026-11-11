@@ -204,26 +204,27 @@ export function VideoPanel({ ctx }: { ctx: PanelCtx }) {
         </ul>
       )}
 
-      <div className="video-hud br">
-        <a
-          className={`btn small vid-btn ${online ? "" : "disabled"}`}
-          href={SNAPSHOT_URL}
-          download="ductobot.jpg"
-          aria-disabled={!online}
-          onClick={(e) => {
-            if (!online) return e.preventDefault();
-            // nombre con la hora al momento del clic
-            e.currentTarget.download = `ductobot-${new Date().toISOString().replace(/[:.]/g, "-")}.jpg`;
-          }}
-        >
-          Foto
-        </a>
-        {!ctx.readOnly && (
+      {/* En la versión pública (Cloudflare) no van «Foto» ni «Marcar fuga» */}
+      {!ctx.readOnly && (
+        <div className="video-hud br">
+          <a
+            className={`btn small vid-btn ${online ? "" : "disabled"}`}
+            href={SNAPSHOT_URL}
+            download="ductobot.jpg"
+            aria-disabled={!online}
+            onClick={(e) => {
+              if (!online) return e.preventDefault();
+              // nombre con la hora al momento del clic
+              e.currentTarget.download = `ductobot-${new Date().toISOString().replace(/[:.]/g, "-")}.jpg`;
+            }}
+          >
+            Foto
+          </a>
           <button className="btn small primary vid-btn" disabled={!online || busy} onClick={() => void mark()}>
             {busy ? "Marcando…" : "Marcar fuga"}
           </button>
-        )}
-      </div>
+        </div>
+      )}
 
       {toast && (
         <p className={`video-toast ${toast.bad ? "bad" : ""}`} role="status">
