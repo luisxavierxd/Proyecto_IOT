@@ -18,7 +18,7 @@
 
 | Gate | Fecha | Criterio | Issues | Hechos |
 |---|---|---|---|---|
-| **G0 · Prácticas y arranque** | 2026-10-16 | Práctica 1 entregada; idea del reto (inspección de tuberías) y equipo definidos. | 2 | 1 |
+| **G0 · Prácticas y arranque** | 2026-10-16 | Práctica 1 entregada; idea del reto (inspección de tuberías) y equipo definidos. | 2 | 2 |
 | **G1 · Tablet y servidor** | 2026-10-19 | Tablet S3 con dashboard LVGL, Pi con receptor, InfluxDB, MySQL y Grafana, web en Tailscale y video de la GoPro con registro de fugas, todo con datos simulados. | 4 | 4 |
 | **G2 · Boya y enlace** | 2026-11-01 | La boya manda datos reales de sus sensores por ESP-NOW, la tablet los recibe sin simulación, el video se ve en la tablet y el sistema está documentado (esquemáticos, diccionario de datos). | 8 | 8 |
 | **G3 · Integración y publicación** | 2026-11-15 | Práctica 2 entregada, dashboard público de solo lectura en ductobot.dev, versión móvil, identidad de marca en tablet y web, y holder de la cámara diseñado. | 7 | 6 |
@@ -32,7 +32,7 @@ gantt
     axisFormat  %d-%b
     todayMarker stroke-width:3px,stroke:#0092D4
     section G0  Prácticas y arranque
-    DOC-2 Revisar requisitos del curso y entregables de… : doc_2, 2026-09-28, 2026-10-16
+    DOC-2 Revisar requisitos del curso y entregables de… : done, doc_2, 2026-09-28, 2026-11-17
     ENT-1 Práctica 1 dos ESP32 y la Raspberry Pi con Bl… : done, ent_1, 2026-10-05, 2026-10-16
     section G1  Tablet y servidor
     PI-0 Servidor en la Pi receptor, InfluxDB, MySQL, G… : done, crit, pi_0, 2026-10-12, 2026-10-18
@@ -98,7 +98,7 @@ Gate G0: Práctica 1 entregada; idea del reto (inspección de tuberías) y equip
 
 | ID | Issue | Inicio → Fin | Pred. | Estado | Notas |
 |---|---|---|---|---|---|
-| DOC-2 | [#39](https://github.com/luisxavierxd/Proyecto_IOT/issues/39) Revisar requisitos del curso y entregables del reto | 2026-09-28 → 2026-10-16 | — | ⬜ por hacer |  |
+| DOC-2 | [#39](https://github.com/luisxavierxd/Proyecto_IOT/issues/39) Revisar requisitos del curso y entregables del reto | 2026-09-28 → 2026-11-17 | — | ✅ hecho |  |
 | ENT-1 | [#41](https://github.com/luisxavierxd/Proyecto_IOT/issues/41) Práctica 1: dos ESP32 y la Raspberry Pi con Blynk | 2026-10-05 → 2026-10-16 | — | ✅ hecho | commits 90891af, 72e453f, 3d1b836, 9769018 |
 
 ### G1 · Tablet y servidor · 2026-10-19
@@ -181,6 +181,16 @@ Gate G5: Expo Ingenierías (miércoles 2 de diciembre de 2026): prueba de 1 h si
 | IA-4 | [#32](https://github.com/luisxavierxd/Proyecto_IOT/issues/32) Validar las fugas por cámara y evitar falsos positivos | 2026-11-27 → 2026-11-30 | [#31](https://github.com/luisxavierxd/Proyecto_IOT/issues/31) | ⬜ por hacer |  |
 | DOC-3 | [#40](https://github.com/luisxavierxd/Proyecto_IOT/issues/40) Presentación y video demo del reto | 2026-11-27 → 2026-12-01 | [#28](https://github.com/luisxavierxd/Proyecto_IOT/issues/28) | ⬜ por hacer | 🔴 ruta crítica |
 
-## Requisitos del curso
+## Requisitos del curso (rúbrica TC1004B)
 
-Pendiente (DOC-2, [#39](https://github.com/luisxavierxd/Proyecto_IOT/issues/39)): tabla de cada requisito del curso (SQL, dashboard, IoT, presentación, video) contra el issue o la parte del sistema que lo cubre.
+La rúbrica pide al menos 2 sensores y 2 actuadores, inteligencia que resuelva una problemática, 2 ESP32 y una Raspberry Pi, y conexión inalámbrica entre los dos microcontroladores.
+
+| Rubro | Peso | Qué lo cubre | Estado |
+|---|---|---|---|
+| 1. Sistemas digitales | 40 | ESP-NOW boya↔tablet, JSON por serial tablet↔Pi, I2C a los sensores, HTTP con la GoPro y la web, MQTT (Práctica 2). Lógica: alarma por TDS, fugas por metro, detector de quieta en la odometría, corridas | ✅ |
+| 2. Bases de datos | 40 | MySQL (tablas `telemetria`, `fugas`, `eventos`, `estado_pi`; vistas `resumen_corridas`, `tds_por_metro`; diccionario de datos) e InfluxDB, con respaldo diario (PI-4) | ✅ |
+| 3. Usabilidad | 20 | Tablet táctil, dashboard web con versión móvil (WEB-4), ductobot.dev (WEB-3), reporte PDF y CSV (PI-2), manual del operador (DOC-1) | ✅ |
+| 4. Inteligencia | 40 | Detección de fugas por TDS (automática) y por cámara en el Coral (IA-1 a IA-4, falta el modelo); ubicación de cada fuga por metro de tubería | ⚠️ falta el modelo de la cámara |
+| 5. Sensores y actuadores | 40 | Sensores: MPU6050, QMC5883L, sonda TDS, GoPro. Actuadores: LED de enlace de la boya (FW-8) y un segundo actuador por definir | ⚠️ falta el segundo actuador |
+| 6. Administración de proyectos | 20 | Este roadmap (gates y Gantt) y el Project de GitHub (tablero, línea de tiempo, issues con commits) | ✅ |
+| 2 ESP32 + Raspberry Pi, enlace inalámbrico | — | Boya (ESP32) + tablet (ESP32-S3) + Raspberry Pi 5; ESP-NOW entre los dos ESP32 | ✅ |
