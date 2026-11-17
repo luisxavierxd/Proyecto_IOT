@@ -5,6 +5,10 @@
 //
 // Distancia: se integra la aceleración hacia el frente (eje X) sin la gravedad. Eso acumula error rápido,
 // así que la velocidad se regresa a 0 cuando la boya está quieta (ZUPT) y además se frena poco a poco.
+// "Quieta" = aceleración sin gravedad y giro pequeños (promediados) durante 0.4 s. El giroscopio del MPU6050
+// tiene un sesgo de unos 3 °/s aunque no se mueva: se mide al arrancar (la boya tiene que estar quieta el
+// primer segundo) y se sigue ajustando mientras está quieta; sin eso nunca se detectaba quieta y la
+// distancia crecía sola (~13 m en 6 min sobre la mesa).
 // Sirve para la demo; el error real se mide en el banco (issue FW-2).
 #include <Wire.h>
 #include <Preferences.h>
@@ -32,6 +36,11 @@ static float mag_min[3] = {1e9, 1e9, 1e9}, mag_max[3] = {-1e9, -1e9, -1e9}, mag_
 static float grav[3] = {0, 0, 1};    // gravedad estimada (filtro pasa bajas), en g
 static float velocidad = 0, distancia = 0;
 static uint32_t quieto_desde = 0;
+static float giro_sesgo[3] = {0, 0, 0};   // °/s que marca el giroscopio quieto
+static float lin_prom = 0, giro_prom = 0; // promedios móviles (~0.2 s) para decidir si está quieta
+#define QUIETO_LIN 0.08f                   // m/s²
+#define QUIETO_GIRO 1.5f                   // °/s, ya sin el sesgo
+#define QUIETO_MS 400
 
 // ── I2C ─────────────────────────────────────────────────────────────────────
 static bool escribir(uint8_t dir, uint8_t reg, uint8_t val)
@@ -219,9 +228,14 @@ void sensores_actualizar()
     if (lect.imu_ok && mpu_leer(a, w)) {
         lect.ax = a[0], lect.ay = a[1], lect.az = a[2];
         static bool primera = true;
+        static int muestras_sesgo = 0;
         if (primera) {   // arrancar el filtro con la gravedad real, si no las primeras lecturas parecen movimiento
             primera = false;
             memcpy(grav, a, sizeof grav);
+        }
+        if (muestras_sesgo < 100) {   // primer segundo: promedio del giroscopio = su sesgo
+            muestras_sesgo++;
+            for (int i = 0; i < 3; i++) giro_sesgo[i] += (w[i] - giro_sesgo[i]) / muestras_sesgo;
         }
         // gravedad = lo que cambia lento; lo demás es aceleración de la boya
         float lin[3];
@@ -233,15 +247,22 @@ void sensores_actualizar()
         velocidad += frente * dt;
         velocidad -= velocidad * 0.3f * dt;                  // frenado lento contra el drift
 
+        float wc[3] = {w[0] - giro_sesgo[0], w[1] - giro_sesgo[1], w[2] - giro_sesgo[2]};
         float mag_lin = sqrtf(lin[0] * lin[0] + lin[1] * lin[1] + lin[2] * lin[2]);
-        float mag_giro = sqrtf(w[0] * w[0] + w[1] * w[1] + w[2] * w[2]);
-        if (mag_lin < 0.06f && mag_giro < 3.0f) {
+        float mag_giro = sqrtf(wc[0] * wc[0] + wc[1] * wc[1] + wc[2] * wc[2]);
+        lin_prom += 0.05f * (mag_lin - lin_prom);
+        giro_prom += 0.05f * (mag_giro - giro_prom);
+        if (lin_prom < QUIETO_LIN && giro_prom < QUIETO_GIRO) {
             if (!quieto_desde) quieto_desde = ahora;
-            if (ahora - quieto_desde > 400) velocidad = 0;   // quieta: la velocidad es 0 (ZUPT)
+            if (ahora - quieto_desde > QUIETO_MS) {
+                velocidad = 0;   // quieta: la velocidad es 0 (ZUPT)
+                for (int i = 0; i < 3; i++) giro_sesgo[i] += 0.002f * (w[i] - giro_sesgo[i]);   // el sesgo cambia con la temperatura
+            }
         } else {
             quieto_desde = 0;
         }
-        distancia += fabsf(velocidad) * dt;
+        lect.quieta = quieto_desde && ahora - quieto_desde > QUIETO_MS;
+        if (!lect.quieta) distancia += fabsf(velocidad) * dt;
         lect.velocidad_ms = fabsf(velocidad);
         lect.distancia_m = distancia;
     }

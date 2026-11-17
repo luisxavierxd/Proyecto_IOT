@@ -186,9 +186,9 @@ void loop()
 
     if (ahora - ultimo_log >= 2000) {
         ultimo_log = ahora;
-        Serial.printf("seq=%lu dist=%.2f m vel=%.2f rumbo=%.0f%s tds=%.0f ppm (%.0f mV) a=%.2f,%.2f,%.2f g luz=%d sim=0x%02X enlace=%d\n",
+        Serial.printf("seq=%lu dist=%.2f m vel=%.2f rumbo=%.0f%s tds=%.0f ppm (%.0f mV) a=%.2f,%.2f,%.2f g luz=%d sim=0x%02X enlace=%d quieta=%d\n",
                       (unsigned long)p.seq, p.distancia_m, p.velocidad_ms, p.rumbo_deg,
                       lect.mag_ok && !lect.mag_calibrado ? " (sin calibrar)" : "", p.tds_ppm, lect.tds_mv, lect.ax,
-                      lect.ay, lect.az, p.luz, p.simulado, digitalRead(PIN_LED_ENLACE));
+                      lect.ay, lect.az, p.luz, p.simulado, digitalRead(PIN_LED_ENLACE), lect.quieta);
     }
 }

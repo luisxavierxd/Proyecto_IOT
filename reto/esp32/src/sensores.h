@@ -8,6 +8,7 @@ struct Lecturas {
     float distancia_m = 0, velocidad_ms = 0, rumbo_deg = 0;
     float tds_ppm = 0, tds_mv = 0;
     float ax = 0, ay = 0, az = 0;   // aceleración en g (para el log)
+    bool quieta = false;            // la odometría la detecta quieta (no suma distancia)
 };
 
 extern Lecturas lect;
