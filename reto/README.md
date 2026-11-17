@@ -2,13 +2,13 @@
 
 **Propósito:** inspección de tuberías con una **boya** que flota dentro del tubo. Mientras avanza mide **rumbo**, **distancia recorrida** y **TDS** (qué tan sucia está el agua), su GoPro manda video a la Raspberry Pi, y todo se ve en una **tablet táctil** que el operador tiene en la superficie y en un **dashboard web** desde cualquier laptop o celular del equipo. Cada **fuga** queda registrada con el metro de tubería donde se encontró.
 
-**Tablero de tareas:** https://github.com/users/luisxavierxd/projects/5
+**Plan y tareas:** [`ROADMAP.md`](ROADMAP.md) (gates, Gantt e issues hacia Expo Ingenierías, 2 de diciembre de 2026) · [Project](https://github.com/users/luisxavierxd/projects/5)
 
-**Estado:** la tablet (ESP32-S3), la Raspberry Pi (bases de datos, Grafana, web, video de la GoPro) y el registro de fugas funcionan. El ESP32 de la boya (`esp32/`) ya manda sus datos a la tablet por ESP-NOW, pero **sus sensores todavía se simulan** (falta cablear la IMU y la sonda TDS); cada paquete dice qué valores son simulados y la tablet y la web lo avisan. El detector de fugas por cámara espera su modelo.
+**Estado:** la tablet (ESP32-S3), la Raspberry Pi (bases de datos, Grafana, web, video de la GoPro) y el registro de fugas funcionan. El ESP32 de la boya (`esp32/`) manda a la tablet por ESP-NOW las lecturas **reales** de la IMU (MPU6050), la brújula (QMC5883L) y la sonda TDS; si un sensor falta, ese valor se simula y el paquete lo marca. El dashboard también está publicado en solo lectura en https://ductobot.dev. El detector de fugas por cámara espera su modelo (IA-1 a IA-4).
 
 | | |
 |---|---|
-| Entradas | sensores de la boya (hoy simulados en el ESP32 de la boya); video de la GoPro HERO4 por Wi-Fi; toques en la pantalla de la tablet y en la web |
+| Entradas | sensores de la boya (IMU, brújula y TDS); video de la GoPro HERO4 por Wi-Fi; toques en la pantalla de la tablet y en la web |
 | Salidas | pantalla de la tablet; InfluxDB y MySQL en la Pi; Grafana y dashboard web por HTTPS en la tailnet; fotos de cada fuga |
 | Depende de | Raspberry Pi 5 con Docker y Tailscale; ESP32-S3 N16R8 + módulo SSD1963 de 5"; batería LiPo 3S con buck de 5 V; GoPro HERO4 Black; Coral USB |
 
@@ -20,7 +20,7 @@ Ductobot tiene tres partes que se pasan los datos en cadena (solo hay **dos ESP3
 2. **La tablet** es una ESP32-S3 con una pantalla táctil de 5" que el operador tiene en la superficie, junto con la Pi. Muestra los datos de la boya y el estado de la Pi, y tiene botones (por ejemplo **Marcar fuga**). Se conecta a la Pi con un cable USB y le pasa todo lo que recibe.
 3. **La Raspberry Pi 5** es el "servidor": guarda los datos en dos bases (InfluxDB y MySQL), recibe el video de la GoPro, lo pasa por un detector en el Coral y publica dos páginas: **Grafana** y un **dashboard web propio**. Por **Tailscale** (una red privada tipo VPN) cualquier compañero las abre desde su laptop o celular, esté donde esté.
 
-Mientras no estén cableados la IMU y la sonda TDS, el ESP32 de la boya se inventa esos valores (avanza a ~0.3 m/s y pasa por una zona de agua sucia entre 6 y 9 m de cada 15 m) y los marca como simulados. El enlace por radio, la tablet, la Pi y la web ya son reales.
+Si al arrancar no contesta la IMU o la sonda TDS, el ESP32 de la boya se inventa ese valor (avanza a ~0.3 m/s y pasa por una zona de agua sucia entre 6 y 9 m de cada 15 m) y lo marca como simulado. Con los sensores conectados, todo es real.
 
 ## Sistema completo
 
@@ -80,8 +80,8 @@ flowchart LR
 
 | Parte | Hoy | Dónde |
 |---|---|---|
-| Rumbo, velocidad, distancia | **Simulado en la boya** (falta la IMU; el escaneo I2C al arrancar dice qué hay) | `esp32/src/main.cpp` |
-| TDS | **Simulado en la boya** (falta la sonda; `TDS_CONECTADO 1` para leerla) | `esp32/src/main.cpp` |
+| Rumbo, velocidad, distancia | Real: MPU6050 + QMC5883L, rumbo compensado por inclinación. La distancia integra la aceleración y todavía no está validada (FW-2, PRU-3) | `esp32/src/sensores.cpp` |
+| TDS | Real (sonda en GPIO34), sin compensación de temperatura: se asume 25 °C. Falta calibrar (PRU-1) | `esp32/src/sensores.cpp` |
 | Enlace con la boya por ESP-NOW (RSSI, pérdidas, "boya sin señal") | Real | `esp32/`, `esp32-s3/src/enlace_boya.cpp` |
 | ESP32 de la boya | Real (DevKit con CP210x) | `esp32/` |
 | Medidor de batería | No hay | — |
@@ -90,10 +90,11 @@ flowchart LR
 | Estado de la Pi (temperatura, internet, Tailscale, Coral, GoPro) | Real | `rasp/receptor/estado_pi.py` |
 | InfluxDB, MySQL, Grafana, Adminer, web | Real | `rasp/docker-compose.yml` |
 | Video de la GoPro en la web | Real (se reconecta sola si la cámara se reinicia) | `rasp/video/video.py` |
-| Video en la pantalla de la tablet | **No**: la ventana de video es un marcador de 480×270 | `esp32-s3/src/ui.cpp` |
+| Video en la pantalla de la tablet | Real: JPEG por el CH343 a 2 Mbaud | `esp32-s3/src/video.cpp`, `rasp/video/` |
 | Detector de fugas por cámara | **Sin modelo** (el Coral se detecta, pero no hay `.tflite`) | `rasp/modelos/` |
-| Fugas por TDS y por botón Marcar fuga | Real (con TDS simulado) | `rasp/receptor/receptor.py` |
-| Botones Luz, Detener, Detección | Solo se registran como eventos; no mueven nada todavía | tabla `eventos` |
+| Fugas por TDS y por botón Marcar fuga | Real | `rasp/receptor/receptor.py` |
+| Botones Luz, Detener, Detección | Solo se registran como eventos; Luz cambia el estado en la boya pero todavía no hay MOSFET (ELE-4, FW-5) | tabla `eventos` |
+| LED de enlace de la boya | Real: GPIO2 prendido mientras la tablet la oye | `esp32/src/main.cpp` |
 
 ## Una muestra de telemetría, de punta a punta
 
@@ -172,7 +173,7 @@ sequenceDiagram
 | [`rasp/web/`](rasp/web/README.md) | (corre en la Pi, en Docker) | Dashboard web propio | Funciona |
 | [`rasp/video/`](rasp/video/README.md) | (corre en la Pi) | Video de la GoPro, detector, fotos | Funciona (sin modelo) |
 | [`rasp/modelos/`](rasp/modelos/README.md) | — | Dónde va el modelo del detector | Sin modelo |
-| [`esp32/`](esp32/README.md) | ESP32 de la boya | Leer sensores y mandarlos por ESP-NOW a la tablet | Enlace listo, sensores simulados |
+| [`esp32/`](esp32/README.md) | ESP32 de la boya | Leer sensores y mandarlos por ESP-NOW a la tablet | Enlace y sensores reales |
 
 ## Arranque rápido
 

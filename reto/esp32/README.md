@@ -63,7 +63,7 @@ Clic en la imagen para abrir la versión SVG. Se genera con [`docs/esquematico_b
 | 21 | SDA de la IMU | I2C |
 | 22 | SCL de la IMU | I2C |
 | 34 | Salida analógica de la sonda TDS | ADC1, solo entrada. El ADC2 no sirve con el radio prendido |
-| 2 | LED de enlace | LED azul de la DevKit: prendido al arrancar, luego prendido = la tablet la oye. La luz de la cámara (MOSFET, issue ELE-5) va en `PIN_LUZ`, hoy sin pin |
+| 2 | LED de enlace | LED azul de la DevKit: prendido al arrancar, luego prendido = la tablet la oye. La luz de la cámara (MOSFET, issue ELE-4) va en `PIN_LUZ`, hoy sin pin |
 
 ```mermaid
 flowchart LR
