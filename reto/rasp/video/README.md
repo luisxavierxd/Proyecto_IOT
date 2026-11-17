@@ -90,6 +90,8 @@ Fotos: `fotos/AAAAMMDD-HHMMSS-mmm-<origen>.jpg` (ignoradas por git).
 
 Variables opcionales del servicio: `GOPRO_IP` (10.5.5.9), `VIDEO_PUERTO` (8090), `MODELO`, `ETIQUETAS`, `UMBRAL` (0.5).
 
+**Dataset para entrenar el modelo (IA-1):** `./capturar_dataset.sh [nombre]` guarda un cuadro cada 0.5 s en `~/dataset-fugas/` mientras se hacen recorridos en el banco (sin cuadros repetidos). El botón **Detección** de la tablet apaga el detector (`POST /deteccion?on=0`, solo desde la Pi) para que los cuadros no lleven cajas dibujadas.
+
 ## Preparar la GoPro (una vez)
 
 HERO4 Black con firmware **HD4.02.05**.
