@@ -12,7 +12,8 @@ bool ui_en_video();                                        // está abierta la p
 void ui_video_mostrar(const uint16_t *rgb565, int w, int h);   // cuadro nuevo (el búfer debe seguir vivo)
 void ui_video_sin_senal();                                 // quita la imagen y muestra "Sin video"
 
-// Botones de la pantalla Video. Más adelante cada uno manda un TOUCH_CMD a la Pi.
-enum Boton { BOTON_ESTADO, BOTON_CAPTURA, BOTON_DETECCION, BOTON_LUZ, BOTON_DETENER };
+// Botones de la pantalla Video; cada uno se avisa a la Pi (ver ui_boton_presionado en main.cpp).
+// La luz de la cámara es una luz de buceo con su propio interruptor: no tiene botón.
+enum Boton { BOTON_ESTADO, BOTON_CAPTURA, BOTON_DETECCION, BOTON_CORRIDA };
 void ui_boton_presionado(Boton b, bool activo);   // definida en main.cpp
 void ui_recalibrar_touch();                       // definida en main.cpp (reloj presionado 3 s)

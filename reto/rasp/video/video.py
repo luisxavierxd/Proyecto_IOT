@@ -15,10 +15,12 @@ HTTP (puerto 8090; el dashboard web lo usa a través de su Caddy en /video/...):
   GET  /snapshot.jpg  último cuadro
   GET  /tableta.jpg?n=<cuadro>  el siguiente cuadro después de <cuadro>, chico (calidad 50) para la pantalla de la S3;
                       espera hasta 1 s a que llegue uno nuevo. El número va en el encabezado X-Cuadro
-  GET  /estado        {"conectada", "fps", "ancho", "alto", "detector", "detecciones", "fotos", "evento"}
+  GET  /estado        {"conectada", "fps", "ancho", "alto", "detector", "deteccion", "detecciones", "fotos", "evento"}
   GET  /fotos/<f>.jpg fotos guardadas
   POST /captura       guarda el cuadro actual como foto → {"foto": "<archivo>.jpg"}  (?origen=manual|tds)
                       sin ?interno=1 (botón de la web) además se anuncia como fuga manual en "evento"
+  POST /deteccion?on=1|0  prende o apaga el detector (botón Detección de la tablet, por el receptor).
+                      Solo desde la Pi: Caddy no deja pasar este POST
 """
 
 from __future__ import annotations
@@ -230,6 +232,7 @@ class Video:
         self.inicio_intento = 0.0
         self.fps = 0.0
         self.detecciones: list[dict] = []
+        self.deteccion = True   # el botón Detección de la tablet la apaga
         self.evento: dict | None = None
         self.ultimo_evento = 0.0
         self.proc: subprocess.Popen | None = None
@@ -286,7 +289,7 @@ class Video:
             if len(datos) < tam:
                 return  # el vigilante mató ffmpeg, o ffmpeg terminó
             img = Image.frombytes("RGB", (ANCHO, ALTO), datos)
-            detecciones = self.detector.detectar(img)
+            detecciones = self.detector.detectar(img) if self.deteccion else []
             if detecciones:
                 self._dibujar(img, detecciones)
             buf = BytesIO()
@@ -362,7 +365,7 @@ def servidor(video: Video) -> ThreadingHTTPServer:
             ruta = urlparse(self.path).path
             if ruta == "/estado":
                 self._json({"conectada": video.conectada, "fps": round(video.fps, 1) if video.conectada else 0,
-                            "ancho": ANCHO, "alto": ALTO, "detector": video.detector.modo,
+                            "ancho": ANCHO, "alto": ALTO, "detector": video.detector.modo, "deteccion": video.deteccion,
                             "detecciones": video.detecciones if video.conectada else [],
                             "fotos": len(list(FOTOS.glob("*.jpg"))), "evento": video.evento})
             elif ruta == "/snapshot.jpg":
@@ -395,10 +398,15 @@ def servidor(video: Video) -> ThreadingHTTPServer:
 
         def do_POST(self) -> None:
             url = urlparse(self.path)
+            q = parse_qs(url.query)
+            if url.path == "/deteccion":
+                video.deteccion = q.get("on", ["1"])[0] == "1"
+                log.info("detector %s desde la tablet", "prendido" if video.deteccion else "apagado")
+                self._json({"deteccion": video.deteccion})
+                return
             if url.path != "/captura":
                 self.send_error(404)
                 return
-            q = parse_qs(url.query)
             origen = q.get("origen", ["manual"])[0]
             origen = origen if origen in ("manual", "tds", "camara") else "manual"
             foto = video.guardar_foto(origen)

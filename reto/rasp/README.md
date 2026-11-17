@@ -99,8 +99,10 @@ flowchart LR
 | `.env.example` | Plantilla de contraseñas y opciones; se copia a `.env` (no se sube al repo) |
 | `instalar.sh` | Instala todo: venvs, ffmpeg, Wi-Fi de la GoPro, Docker, servicios, Tailscale. Se puede repetir |
 | `flashear.sh` | Compila y flashea la S3 desde la Pi |
+| `check.sh` | Revisión antes de una prueba: servicios, contenedores, voltaje, temperatura, S3, Coral, GoPro, boya y red en verde/rojo |
+| `respaldar.sh`, `restaurar.sh` | Respaldo de MySQL, InfluxDB y fotos (diario a las 3:00 con `ductobot-respaldo.timer`, se quedan 7) y su restauración; `restaurar.sh <carpeta> --prueba` comprueba un respaldo sin tocar los datos |
 | `publicar_tailscale.sh` | Publica la web y Grafana por HTTPS en la tailnet |
-| `ductobot-receptor.service`, `ductobot-video.service` | Plantillas de systemd (`instalar.sh` pone usuario y ruta) |
+| `ductobot-receptor.service`, `ductobot-video.service`, `ductobot-respaldo.service` | Plantillas de systemd (`instalar.sh` pone usuario y ruta); `ductobot-respaldo.timer` dispara el respaldo |
 | `receptor/receptor.py` | Lee la S3, escribe en las dos bases, reglas de fugas, manda el estado de la Pi |
 | `receptor/escritores.py` | Escritura a Influx y MySQL con búfer en memoria si una base se cae |
 | `receptor/reconexion.py` | Puerto serie que se reabre solo (de ELYOS_ADC) |
@@ -139,7 +141,8 @@ flowchart TB
 - **Puerto:** busca solo el CH343 (USB `1a86:xxxx`) o usa `PUERTO` de `.env`. Lo abre con **DTR y RTS apagados**: si no, el auto-reset del CH343 reinicia la S3 (o la deja en modo descarga) cada vez que se abre.
 - **Reconexión:** si se desconecta el USB, sigue vivo y reintenta con espera creciente (0.5 s a 5 s). Cada 30 s escribe en el log que está esperando a la S3.
 - **Base caída:** cada escritor guarda hasta **1000** puntos en memoria y reintenta cada **5 s**; al volver escribe todo lo pendiente. El receptor nunca se detiene por una base.
-- **Corrida:** cada arranque del receptor es una corrida nueva (`--corrida` para ponerle nombre). Reiniciar el servicio = corrida nueva.
+- **Corrida:** un recorrido del tubo. Empieza al arrancar el receptor (`--corrida` para ponerle nombre) o con el botón **Nueva corrida** de la tablet (mantener 1 s), que además pone en 0 la distancia de la boya. El evento `corrida` queda en la corrida que se cierra.
+- **Detección:** el botón de la tablet llama a `POST /deteccion?on=0|1` del servicio de video (solo desde la Pi; Caddy no lo deja pasar).
 - **Fugas:**
 
 | Regla | Valor |

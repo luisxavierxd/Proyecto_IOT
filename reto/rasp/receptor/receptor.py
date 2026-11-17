@@ -4,7 +4,8 @@ También le manda a la S3, cada segundo, el estado de la Pi (sirve de heartbeat 
 
 Protocolo (ver esp32-s3/src/enlace_pi.cpp): una línea de JSON por mensaje.
   S3 -> Pi  {"t":"tel", ...}  telemetría de la boya, cada 500 ms
-            {"t":"cmd", ...}  botón presionado en la pantalla
+            {"t":"cmd", ...}  botón presionado en la pantalla: captura (Marcar fuga), deteccion (on/off del
+                              detector de la cámara) o corrida (nueva corrida; la S3 ya puso en 0 la distancia de la boya)
             {"t":"vid","on":1}  la pantalla Video está abierta: mandar video (se repite cada 1 s)
             {"t":"vid","ok":N}  ya dibujó el cuadro N: se puede mandar el siguiente
   Pi -> S3  {"t":"pi", ...}   estado de la Pi, cada 1 s
@@ -69,7 +70,7 @@ def argumentos() -> argparse.Namespace:
     p = argparse.ArgumentParser(description="Receptor serial de Ductobot (S3 -> InfluxDB + MySQL)")
     p.add_argument("--puerto", default=os.environ.get("PUERTO") or None, help="vacío = buscar el CH343")
     p.add_argument("--baudios", type=int, default=int(os.environ.get("BAUDIOS", "2000000")))
-    p.add_argument("--corrida", default=datetime.now().strftime("%Y%m%d-%H%M%S"),
+    p.add_argument("--corrida", default=nombre_corrida(),
                    help="nombre de esta corrida (por defecto, fecha y hora de arranque)")
     p.add_argument("--simular", action="store_true", help="no usar la S3; generar datos falsos")
     p.add_argument("--sin-influx", action="store_true")
@@ -141,6 +142,20 @@ class FuenteSimulada:
         pass
 
 
+def nombre_corrida() -> str:
+    return datetime.now().strftime("%Y%m%d-%H%M%S")
+
+
+def detector_activo(activo: bool) -> bool:
+    """Prende o apaga el detector de fugas del servicio de video (botón Detección de la tablet)."""
+    try:
+        req = urllib.request.Request(f"{VIDEO_URL}/deteccion?on={int(activo)}", method="POST")
+        with urllib.request.urlopen(req, timeout=1):
+            return True
+    except OSError:
+        return False
+
+
 def pedir_foto(origen: str) -> str:
     """Le pide al servicio de video que guarde el cuadro actual; "" si no hay video."""
     try:
@@ -196,13 +211,17 @@ class EmisorVideo:
 
 class Receptor:
     def __init__(self, corrida: str, influx: EscritorInflux | None, mysql: EscritorMySQL | None) -> None:
-        self.corrida = corrida
         self.video: EmisorVideo | None = None
         self.influx = influx
         self.mysql = mysql
-        self.tags = {"corrida": corrida, "equipo": "ductobot"}
         self.mensajes = 0
         self.errores = 0
+        self.nueva_corrida(corrida)
+
+    def nueva_corrida(self, corrida: str) -> None:
+        """Una corrida = un recorrido del tubo. Empieza al arrancar el receptor o con el botón Nueva corrida."""
+        self.corrida = corrida
+        self.tags = {"corrida": corrida, "equipo": "ductobot"}
         # Fugas
         self.distancia: float | None = None
         self.tds: float | None = None
@@ -303,11 +322,18 @@ class Receptor:
         log.info("boton: %s (activo=%d)", boton, activo)
         if boton == "captura":  # botón "Marcar fuga" de la tablet
             self.registrar_fuga("manual", 1.0)
+        elif boton == "deteccion":
+            if not detector_activo(bool(activo)):
+                log.warning("no se pudo %s el detector (¿servicio de video caído?)", "prender" if activo else "apagar")
         if self.influx:
             self.influx.escribir("eventos", {"activo": activo}, {**self.tags, "boton": boton}, ts)
         if self.mysql:
             self.mysql.escribir("eventos", {"ts": ts.replace(tzinfo=None), "corrida": self.corrida,
                                             "boton": boton, "activo": activo})
+        if boton == "corrida":  # el evento queda en la corrida que se cierra; lo que sigue ya es de la nueva
+            anterior = self.corrida
+            self.nueva_corrida(nombre_corrida())
+            log.info("corrida %s terminada; empieza %s", anterior, self.corrida)
 
     def estado_pi(self, e: dict) -> None:
         ts = datetime.now(timezone.utc)

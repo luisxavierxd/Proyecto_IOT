@@ -138,11 +138,8 @@ void ui_recalibrar_touch()
 // Lo llama la UI cuando se presiona un botón de la pantalla Video: se avisa a la Pi
 void ui_boton_presionado(Boton b, bool activo)
 {
-    static const char *nombres[] = {"estado", "captura", "deteccion", "luz", "detener"};
-    if (b == BOTON_LUZ) {
-        activo = !estado.luz;   // cada toque cambia la luz de la boya
-        enlace_boya_luz(activo);
-    }
+    static const char *nombres[] = {"estado", "captura", "deteccion", "corrida"};
+    if (b == BOTON_CORRIDA) enlace_boya_reiniciar_distancia();   // la Pi abre la corrida nueva
     enlace_pi_boton(nombres[b], activo);
 }
 

@@ -93,7 +93,8 @@ flowchart LR
 | Video en la pantalla de la tablet | Real: JPEG por el CH343 a 2 Mbaud | `esp32-s3/src/video.cpp`, `rasp/video/` |
 | Detector de fugas por cámara | **Sin modelo** (el Coral se detecta, pero no hay `.tflite`) | `rasp/modelos/` |
 | Fugas por TDS y por botón Marcar fuga | Real | `rasp/receptor/receptor.py` |
-| Botones Luz, Detener, Detección | Solo se registran como eventos; Luz cambia el estado en la boya pero todavía no hay MOSFET (ELE-4, FW-5) | tabla `eventos` |
+| Botones Detección y Nueva corrida | Real: Detección prende/apaga el detector; Nueva corrida reinicia la distancia y abre una corrida nueva. Todos quedan en la tabla `eventos` | `esp32-s3/src/ui.cpp`, `rasp/receptor/receptor.py` |
+| Luz de la cámara | Luz de buceo con su propio interruptor (no la controla el sistema) | — |
 | LED de enlace de la boya | Real: GPIO2 prendido mientras la tablet la oye | `esp32/src/main.cpp` |
 
 ## Una muestra de telemetría, de punta a punta

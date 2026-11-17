@@ -371,8 +371,7 @@ static void boton_cb(lv_event_t *e)
         lv_label_set_text(lv_obj_get_child(b, 0), activo ? LV_SYMBOL_EYE_OPEN "  Deteccion ON" : LV_SYMBOL_EYE_CLOSE "  Deteccion OFF");
         mostrar_aviso(activo ? "Deteccion activada" : "Deteccion desactivada");
         break;
-    case BOTON_LUZ: mostrar_aviso(LV_SYMBOL_CHARGE "  Luz"); break;
-    case BOTON_DETENER: mostrar_aviso(LV_SYMBOL_STOP "  Detener enviado"); break;
+    case BOTON_CORRIDA: mostrar_aviso(LV_SYMBOL_REFRESH "  Nueva corrida: distancia en 0"); break;
     }
     ui_boton_presionado(id, activo);
 }
@@ -388,7 +387,13 @@ static lv_obj_t *boton(lv_obj_t *padre, int y, const char *txt, lv_color_t color
     lv_obj_set_style_shadow_width(b, 0, 0);
     lv_obj_t *l = texto(b, &open_sans_18, lv_color_white(), txt);
     lv_obj_center(l);
-    lv_obj_add_event_cb(b, boton_cb, id == BOTON_DETECCION ? LV_EVENT_VALUE_CHANGED : LV_EVENT_CLICKED, (void *)(intptr_t)id);
+    // Nueva corrida reinicia la distancia: se mantiene presionado para no hacerlo por accidente
+    lv_event_code_t evento = id == BOTON_DETECCION ? LV_EVENT_VALUE_CHANGED
+                           : id == BOTON_CORRIDA   ? LV_EVENT_LONG_PRESSED
+                                                   : LV_EVENT_CLICKED;
+    lv_obj_add_event_cb(b, boton_cb, evento, (void *)(intptr_t)id);
+    if (id == BOTON_CORRIDA)
+        lv_obj_add_event_cb(b, [](lv_event_t *) { mostrar_aviso("Manten presionado para nueva corrida"); }, LV_EVENT_SHORT_CLICKED, NULL);
     return b;
 }
 
@@ -425,8 +430,7 @@ static void crear_pantalla_video()
     lv_obj_add_flag(det, LV_OBJ_FLAG_CHECKABLE);
     lv_obj_add_state(det, LV_STATE_CHECKED);
     lv_obj_set_style_bg_color(det, lv_color_hex(0x238636), LV_STATE_CHECKED);
-    boton(lado, 222, LV_SYMBOL_CHARGE "  Luz", C_ACENTO, BOTON_LUZ);
-    boton(lado, 296, LV_SYMBOL_STOP "  Detener", lv_color_hex(0xA4262C), BOTON_DETENER);
+    boton(lado, 222, LV_SYMBOL_REFRESH "  Nueva corrida", C_ACENTO, BOTON_CORRIDA);
 }
 
 // ── Actualizar valores ──────────────────────────────────────────────────────

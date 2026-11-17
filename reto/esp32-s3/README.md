@@ -306,7 +306,7 @@ Una línea de JSON por mensaje, a **115200** baudios, por el CH343 (`Serial` = U
 | `alarma` | tel | 1 si TDS > 900 |
 | `rssi`, `perd` | tel | señal de la boya (dBm) y paquetes perdidos (%) |
 | `sim` | tel | qué simula la boya: 1 = movimiento, 2 = TDS, 3 = los dos, 0 = todo real. Solo se guarda en InfluxDB y la web muestra un aviso |
-| `boton` | cmd | `estado`, `captura` (= Marcar fuga), `deteccion`, `luz`, `detener` |
+| `boton` | cmd | `estado`, `captura` (= Marcar fuga), `deteccion` (`activo` 1/0), `corrida` (Nueva corrida) |
 | `activo` | cmd | 1/0 para el botón de encendido/apagado (Detección) |
 | `gopro`, `coral`, `inet`, `tailscale` | pi | 1/0 de cada cosa en la Pi |
 | `fps`, `det` | pi | cuadros por segundo del video y detecciones en el cuadro actual |
@@ -322,7 +322,7 @@ El **encabezado** se ve siempre: logo y nombre DUCTO-BOT, pestañas **ESTADO** /
 | Pantalla | Qué muestra |
 |---|---|
 | **Estado** | Tarjeta **SENSORES**: brújula con aguja, rumbo («245° SO»), distancia, velocidad, TDS en color (verde < 600, ámbar 600–900, rojo > 900), caja de alarma y la señal de la boya. Tarjeta **RASPBERRY PI 5**: chips GoPro, Coral, Internet, Tailscale, FPS de inferencia, detecciones y barra de temperatura del CPU. Abajo, **TDS A LO LARGO DE LA TUBERÍA**: un punto cada 10 cm, el eje X crece de 10 en 10 m y se borra al empezar otra corrida; junto a ella, cuántas fugas van y a qué metro fue la última |
-| **Video** | Ventana de 480×270 (por ahora un marcador: el video real se ve en la web) con un recuadro de detección de ejemplo. Botones: **Estado** (regresa), **Marcar fuga** (la Pi registra una fuga manual con foto), **Detección ON/OFF**, **Luz** y **Detener** (estos tres solo se registran como eventos en la Pi por ahora) |
+| **Video** | Video de la GoPro en 480×270 (la Pi lo manda por el CH343) con las detecciones dibujadas. Botones: **Estado** (regresa), **Marcar fuga** (la Pi registra una fuga manual con foto y metro), **Detección ON/OFF** (prende o apaga el detector de la Pi) y **Nueva corrida** (mantener presionado 1 s: la boya pone la distancia en 0 y la Pi abre una corrida nueva). La luz de la cámara es una luz de buceo con su propio interruptor: no tiene botón |
 
 ### Colores y letra
 
