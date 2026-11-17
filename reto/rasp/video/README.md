@@ -94,7 +94,7 @@ Variables opcionales del servicio: `GOPRO_IP` (10.5.5.9), `VIDEO_PUERTO` (8090),
 
 ## Preparar la GoPro (una vez)
 
-HERO4 Black con firmware **HD4.02.05**.
+HERO4 Silver con firmware **HD4.02.05**.
 
 1. **Problema:** con las credenciales de fábrica (después de "Reset Wi-Fi", red `GPxxxxxxxx`) la cámara se queda en modo de emparejamiento y **apaga su Wi-Fi a los 3 minutos**. Este firmware empareja por Bluetooth, no por HTTP: no se puede emparejar desde la Pi.
 2. **Solución:** emparejarla **con la app GoPro del celular** desde las credenciales de fábrica (paso 4) y ponerle ahí el nombre y la clave. **No** cambiarle el nombre con la API de la Pi (`wireless/ap/ssid`): funciona por un rato, pero la cámara queda "sin emparejar", sigue pidiendo Pair al prender y la app deja de reconocerla (paso 3 para arreglarlo).

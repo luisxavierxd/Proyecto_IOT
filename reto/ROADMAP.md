@@ -191,6 +191,6 @@ La rúbrica pide al menos 2 sensores y 2 actuadores, inteligencia que resuelva u
 | 2. Bases de datos | 40 | MySQL (tablas `telemetria`, `fugas`, `eventos`, `estado_pi`; vistas `resumen_corridas`, `tds_por_metro`; diccionario de datos) e InfluxDB, con respaldo diario (PI-4) | ✅ |
 | 3. Usabilidad | 20 | Tablet táctil, dashboard web con versión móvil (WEB-4), ductobot.dev (WEB-3), reporte PDF y CSV (PI-2), manual del operador (DOC-1) | ✅ |
 | 4. Inteligencia | 40 | Detección de fugas por TDS (automática) y por cámara en el Coral (IA-1 a IA-4, falta el modelo); ubicación de cada fuga por metro de tubería | ⚠️ falta el modelo de la cámara |
-| 5. Sensores y actuadores | 40 | Sensores: MPU6050, QMC5883L, sonda TDS, GoPro. Actuadores: LED de enlace de la boya (FW-8) y un segundo actuador por definir | ⚠️ falta el segundo actuador |
+| 5. Sensores y actuadores | 40 | Sensores: MPU6050 (acelerómetro y giroscopio), QMC5883L (brújula), sonda TDS y GoPro HERO4 Silver. Actuadores: pantalla táctil de la tablet (SSD1963, muestra datos, video y alarmas) y LED de estado de la boya (GPIO2, enlace con la tablet, FW-8) | ✅ |
 | 6. Administración de proyectos | 20 | Este roadmap (gates y Gantt) y el Project de GitHub (tablero, línea de tiempo, issues con commits) | ✅ |
 | 2 ESP32 + Raspberry Pi, enlace inalámbrico | — | Boya (ESP32) + tablet (ESP32-S3) + Raspberry Pi 5; ESP-NOW entre los dos ESP32 | ✅ |

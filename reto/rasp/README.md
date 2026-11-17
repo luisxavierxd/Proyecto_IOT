@@ -325,7 +325,7 @@ Solo la tailnet, no es público (eso sería Funnel). La configuración sobrevive
 
 Resumen (detalle en [`video/README.md`](video/README.md)):
 
-1. La cámara (HERO4 Black, firmware HD4.02.05) tiene su Wi-Fi renombrada a `ductobot-gopro`; la clave está en `.env` (`GOPRO_PASSWORD`).
+1. La cámara (HERO4 Silver, firmware HD4.02.05) tiene su Wi-Fi renombrada a `ductobot-gopro`; la clave está en `.env` (`GOPRO_PASSWORD`).
 2. En la cámara: **Wireless → GoPro App** (no "Pair" ni "RC").
 3. El adaptador necesita su driver: `bash video/instalar_tx1u.sh` (lo hace `instalar.sh` si lo detecta). `bash video/conectar_gopro.sh` crea la conexión `gopro` en el adaptador USB (lo hace `instalar.sh`). Se conecta sola cuando la cámara prende su Wi-Fi.
 4. `nmcli con show --active` debe mostrar `gopro` en `wlxc03a55a128bb`, y `curl http://10.5.5.9/gp/gpControl/status` contestar (la HERO4 no responde `ping`).

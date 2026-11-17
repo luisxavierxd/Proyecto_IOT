@@ -10,7 +10,7 @@
 |---|---|
 | Entradas | sensores de la boya (IMU, brújula y TDS); video de la GoPro HERO4 por Wi-Fi; toques en la pantalla de la tablet y en la web |
 | Salidas | pantalla de la tablet; InfluxDB y MySQL en la Pi; Grafana y dashboard web por HTTPS en la tailnet; fotos de cada fuga |
-| Depende de | Raspberry Pi 5 con Docker y Tailscale; ESP32-S3 N16R8 + módulo SSD1963 de 5"; batería LiPo 3S con buck de 5 V; GoPro HERO4 Black; Coral USB |
+| Depende de | Raspberry Pi 5 con Docker y Tailscale; ESP32-S3 N16R8 + módulo SSD1963 de 5"; batería LiPo 3S con buck de 5 V; GoPro HERO4 Silver; Coral USB |
 
 ## En palabras simples
 
@@ -31,7 +31,7 @@ flowchart LR
         acc["Acelerómetro"]
         tdss["Sensor TDS"]
         espboya["ESP32 de la boya<br/>reto/esp32/"]
-        gopro["GoPro HERO4 Black<br/>su propia Wi-Fi, 10.5.5.9"]
+        gopro["GoPro HERO4 Silver<br/>su propia Wi-Fi, 10.5.5.9"]
     end
     subgraph tablet["Tablet, en la superficie"]
         s3["ESP32-S3 N16R8<br/>reto/esp32-s3/"]
