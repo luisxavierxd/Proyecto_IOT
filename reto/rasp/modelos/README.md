@@ -9,7 +9,7 @@
 
 ## Estado
 
-En el repo está un YOLOv8 de 15 clases (`etiquetas.txt`: roto, grieta, infiltración, raíces, obstrucción…), guardado como **`fugas_edgetpu.tflite.desactivado`**: con ese nombre `video.py` no lo encuentra y el video corre sin detecciones. Para activarlo en la Pi:
+En el repo está un YOLOv8 de 15 clases entrenado con un dataset público de drenajes (`etiquetas.txt`: roto, grieta, infiltración, raíces, obstrucción…), guardado como **`fugas_edgetpu.tflite.desactivado`**. Fuera de un tubo da muchos falsos positivos con puntaje alto (medido el 2026-11-17 con `video/probar_modelo.py`: 14 de 40 fotos del salón, hasta 0.91); falta medirlo dentro del tubo del banco (IA-4): con ese nombre `video.py` no lo encuentra y el video corre sin detecciones. Para activarlo en la Pi:
 
 ```bash
 cd ~/Proyecto_IOT/reto/rasp/modelos

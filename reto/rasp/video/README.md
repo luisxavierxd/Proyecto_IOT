@@ -144,6 +144,8 @@ sequenceDiagram
 | No encuentra el adaptador | `nmcli dev` debe listar `wlxc03a55a128bb`; o fijar `GOPRO_IFACE` en `.env`. Si no aparece, ver «Adaptador Wi-Fi» abajo |
 | `lsusb` muestra `a69c:5721 aicsemi Aic MSC` | El adaptador sigue en modo CD: falta la regla de udev; correr `bash instalar_tx1u.sh` |
 | `dmesg` dice `err_lmac_reqs` o `can't set config #1, error -110` | El chip quedó colgado de un arranque fallido: desconectar y volver a conectar el adaptador |
+| La Wi-Fi de la GoPro se cae cuando se conecta el Coral | El Coral está en un puerto **USB 3 (azul)**: su ruido cae en 2.4 GHz y tumba la Wi-Fi del adaptador. Conectarlo en un puerto **USB 2 (negro)** |
+| El Coral no abre y `lsusb` se queda en `1a6e:089a` | No le entró el firmware: desconectarlo y conectarlo de nuevo (en USB 2) y reiniciar `ductobot-video` |
 | `detector: sin Coral; probando en CPU` | `lsusb` debe mostrar `1a6e:089a` (o `18d1:9302`); instalar `libedgetpu`; modelo compilado con `edgetpu_compiler` |
 | La web dice "Cámara sin señal" | `systemctl status ductobot-video`; abrir `http://<pi>:8090/stream.mjpg` directo |
 
