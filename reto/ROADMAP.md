@@ -22,8 +22,8 @@
 | **G1 · Tablet y servidor** | 2026-10-19 | Tablet S3 con dashboard LVGL, Pi con receptor, InfluxDB, MySQL y Grafana, web en Tailscale y video de la GoPro con registro de fugas, todo con datos simulados. | 4 | 4 |
 | **G2 · Boya y enlace** | 2026-11-01 | La boya manda datos reales de sus sensores por ESP-NOW, la tablet los recibe sin simulación, el video se ve en la tablet y el sistema está documentado (esquemáticos, diccionario de datos). | 8 | 8 |
 | **G3 · Integración y publicación** | 2026-11-15 | Práctica 2 entregada, dashboard público de solo lectura en ductobot.dev, versión móvil, identidad de marca en tablet y web, y holder de la cámara diseñado. | 7 | 6 |
-| **G4 · Banco y pruebas** | 2026-11-25 | Banco de tubería y boya física armados; sensores, odometría y enlace validados en el banco; alimentación del handheld resuelta; detector de fugas corriendo si llega a tiempo. | 19 | 3 |
-| **G5 · Expo Ingenierías** | 2026-12-02 | Expo Ingenierías (miércoles 2 de diciembre de 2026): prueba de 1 h sin fallas, handheld cerrado, manual del operador, presentación y video demo listos. | 7 | 0 |
+| **G4 · Banco y pruebas** | 2026-11-25 | Banco de tubería y boya física armados; sensores, odometría y enlace validados en el banco; alimentación del handheld resuelta; detector de fugas corriendo si llega a tiempo. | 19 | 11 |
+| **G5 · Expo Ingenierías** | 2026-12-02 | Expo Ingenierías (miércoles 2 de diciembre de 2026): prueba de 1 h sin fallas, handheld cerrado, manual del operador, presentación y video demo listos. | 7 | 1 |
 
 ```mermaid
 gantt
@@ -58,30 +58,30 @@ gantt
     WEB-4 Versión móvil del dashboard : done, web_4, 2026-11-11, 2026-11-11
     section G4  Banco y pruebas
     MEC-2 Diseño físico de la boya (el vehículo que rec… : crit, mec_2, 2026-11-04, 2026-11-20
-    MEC-1 Diseño físico del banco de pruebas (tubería) : crit, mec_1, 2026-11-09, 2026-11-20
+    MEC-1 Diseño físico del banco de pruebas (tubería) : done, crit, mec_1, 2026-11-09, 2026-11-17
     IA-3 Correr el detector en la Pi (Coral en Ubuntu 2… : active, ia_3, 2026-11-09, 2026-11-27
     ELE-5 Boya no arranca con batería (brownout y GND f… : done, ele_5, 2026-11-13, 2026-11-17
     FW-8 LED de enlace en la boya y la tablet sigue a l… : done, fw_8, 2026-11-17, 2026-11-17
     FW-9 Tablet apagar el LED RGB de la DevKit (GPIO48… : done, fw_9, 2026-11-17, 2026-11-17
-    ELE-1 Alimentación del handheld buck propio para la… : crit, ele_1, 2026-11-17, 2026-11-24
-    PI-5 Script de revisión de la Pi (check) : pi_5, 2026-11-18, 2026-11-20
-    PRU-1 Prueba y calibración del sensor TDS : pru_1, 2026-11-18, 2026-11-21
-    PI-1 Iniciar y terminar corridas desde la tablet : pi_1, 2026-11-18, 2026-11-21
-    ELE-4 Luz para la cámara de la boya controlada desd… : ele_4, 2026-11-18, 2026-11-24
-    FW-5 Botones de la tablet Detección y Luz : fw_5, 2026-11-18, 2026-11-24
-    FW-2 Odometría distancia recorrida con acelerómetro… : crit, fw_2, 2026-11-18, 2026-11-24
-    ELE-2 Pasar la tablet de protoboard a placa soldada : ele_2, 2026-11-18, 2026-11-25
-    PRU-2 Prueba del magnetómetro / brújula dentro del… : pru_2, 2026-11-20, 2026-11-24
-    PRU-3 Prueba del acelerómetro y de la odometría en… : crit, pru_3, 2026-11-20, 2026-11-25
+    ELE-1 Alimentación del handheld buck propio para la… : done, crit, ele_1, 2026-11-17, 2026-11-17
+    ELE-2 Pasar la tablet de protoboard a placa soldada : done, ele_2, 2026-11-18, 2026-11-17
+    ELE-4 Luz para la cámara de la boya controlada desd… : done, ele_4, 2026-11-18, 2026-11-17
+    FW-5 Botones de la tablet Detección y Luz : done, fw_5, 2026-11-18, 2026-11-17
+    PI-1 Iniciar y terminar corridas desde la tablet : done, pi_1, 2026-11-18, 2026-11-17
+    PI-5 Script de revisión de la Pi (check) : done, pi_5, 2026-11-18, 2026-11-17
+    PRU-1 Prueba y calibración del sensor TDS : active, pru_1, 2026-11-18, 2026-11-21
+    FW-2 Odometría distancia recorrida con acelerómetro… : active, crit, fw_2, 2026-11-18, 2026-11-24
+    PRU-2 Prueba del magnetómetro / brújula dentro del… : active, pru_2, 2026-11-20, 2026-11-24
+    PRU-3 Prueba del acelerómetro y de la odometría en… : active, crit, pru_3, 2026-11-20, 2026-11-25
     IA-1 Dataset de fugas capturar y etiquetar imágenes : ia_1, 2026-11-20, 2026-11-25
-    PI-4 Respaldos de MySQL e InfluxDB : pi_4, 2026-11-23, 2026-11-25
+    PI-4 Respaldos de MySQL e InfluxDB : done, pi_4, 2026-11-23, 2026-11-17
     IA-2 Entrenar el detector de fugas y compilarlo par… : ia_2, 2026-11-23, 2026-11-27
     section G5  Expo Ingenierías
     MEC-3 Diseño del handheld carcasa de la Pi + pantal… : mec_3, 2026-11-17, 2026-11-27
-    PI-2 Reporte de inspección por corrida (PDF/CSV) : pi_2, 2026-11-23, 2026-11-27
-    PRU-4 Autonomía de baterías (handheld y boya) : pru_4, 2026-11-24, 2026-11-27
-    DOC-1 Manual del operador de Ductobot : doc_1, 2026-11-25, 2026-11-30
-    PRU-5 Prueba de integración de 1 h (soak) : crit, pru_5, 2026-11-26, 2026-11-28
+    PI-2 Reporte de inspección por corrida (PDF/CSV) : done, pi_2, 2026-11-23, 2026-11-17
+    PRU-4 Autonomía de baterías (handheld y boya) : active, pru_4, 2026-11-24, 2026-11-27
+    DOC-1 Manual del operador de Ductobot : active, doc_1, 2026-11-25, 2026-11-30
+    PRU-5 Prueba de integración de 1 h (soak) : active, crit, pru_5, 2026-11-26, 2026-11-28
     IA-4 Validar las fugas por cámara y evitar falsos p… : ia_4, 2026-11-27, 2026-11-30
     DOC-3 Presentación y video demo del reto : crit, doc_3, 2026-11-27, 2026-12-01
     section Evento
@@ -148,23 +148,23 @@ Gate G4: Banco de tubería y boya física armados; sensores, odometría y enlace
 | ID | Issue | Inicio → Fin | Pred. | Estado | Notas |
 |---|---|---|---|---|---|
 | MEC-2 | [#12](https://github.com/luisxavierxd/Proyecto_IOT/issues/12) Diseño físico de la boya (el vehículo que recorre el tubo) | 2026-11-04 → 2026-11-20 | [#16](https://github.com/luisxavierxd/Proyecto_IOT/issues/16), [#48](https://github.com/luisxavierxd/Proyecto_IOT/issues/48) | ⬜ por hacer | 🔴 ruta crítica |
-| MEC-1 | [#11](https://github.com/luisxavierxd/Proyecto_IOT/issues/11) Diseño físico del banco de pruebas (tubería) | 2026-11-09 → 2026-11-20 | — | ⬜ por hacer | 🔴 ruta crítica |
+| MEC-1 | [#11](https://github.com/luisxavierxd/Proyecto_IOT/issues/11) Diseño físico del banco de pruebas (tubería) | 2026-11-09 → 2026-11-17 | — | ✅ hecho | 🔴 ruta crítica |
 | IA-3 | [#31](https://github.com/luisxavierxd/Proyecto_IOT/issues/31) Correr el detector en la Pi (Coral en Ubuntu 24.04) | 2026-11-09 → 2026-11-27 | [#30](https://github.com/luisxavierxd/Proyecto_IOT/issues/30) | 🟡 en curso |  |
 | ELE-5 | [#51](https://github.com/luisxavierxd/Proyecto_IOT/issues/51) Boya: no arranca con batería (brownout y GND flotante) | 2026-11-13 → 2026-11-17 | [#16](https://github.com/luisxavierxd/Proyecto_IOT/issues/16) | ✅ hecho | commits ac0b932 |
 | FW-8 | [#52](https://github.com/luisxavierxd/Proyecto_IOT/issues/52) LED de enlace en la boya y la tablet sigue a la boya aunque cambie de placa | 2026-11-17 → 2026-11-17 | [#20](https://github.com/luisxavierxd/Proyecto_IOT/issues/20) | ✅ hecho | commits ac0b932 |
 | FW-9 | [#53](https://github.com/luisxavierxd/Proyecto_IOT/issues/53) Tablet: apagar el LED RGB de la DevKit (GPIO48 compartido con RD) | 2026-11-17 → 2026-11-17 | [#8](https://github.com/luisxavierxd/Proyecto_IOT/issues/8) | ✅ hecho | commits 1dc1397 |
-| ELE-1 | [#14](https://github.com/luisxavierxd/Proyecto_IOT/issues/14) Alimentación del handheld: buck propio para la Pi y monitor de la LiPo | 2026-11-17 → 2026-11-24 | — | ⬜ por hacer | 🔴 ruta crítica |
-| PI-5 | [#37](https://github.com/luisxavierxd/Proyecto_IOT/issues/37) Script de revisión de la Pi (check) | 2026-11-18 → 2026-11-20 | — | ⬜ por hacer |  |
-| PRU-1 | [#24](https://github.com/luisxavierxd/Proyecto_IOT/issues/24) Prueba y calibración del sensor TDS | 2026-11-18 → 2026-11-21 | [#16](https://github.com/luisxavierxd/Proyecto_IOT/issues/16) | ⬜ por hacer |  |
-| PI-1 | [#33](https://github.com/luisxavierxd/Proyecto_IOT/issues/33) Iniciar y terminar corridas desde la tablet | 2026-11-18 → 2026-11-21 | — | ⬜ por hacer |  |
-| ELE-4 | [#17](https://github.com/luisxavierxd/Proyecto_IOT/issues/17) Luz para la cámara de la boya controlada desde la tablet | 2026-11-18 → 2026-11-24 | [#16](https://github.com/luisxavierxd/Proyecto_IOT/issues/16), [#12](https://github.com/luisxavierxd/Proyecto_IOT/issues/12) | ⬜ por hacer |  |
-| FW-5 | [#22](https://github.com/luisxavierxd/Proyecto_IOT/issues/22) Botones de la tablet: Detección y Luz | 2026-11-18 → 2026-11-24 | [#17](https://github.com/luisxavierxd/Proyecto_IOT/issues/17) | ⬜ por hacer |  |
-| FW-2 | [#19](https://github.com/luisxavierxd/Proyecto_IOT/issues/19) Odometría: distancia recorrida con acelerómetro y brújula | 2026-11-18 → 2026-11-24 | [#18](https://github.com/luisxavierxd/Proyecto_IOT/issues/18) | ⬜ por hacer | 🔴 ruta crítica |
-| ELE-2 | [#15](https://github.com/luisxavierxd/Proyecto_IOT/issues/15) Pasar la tablet de protoboard a placa soldada | 2026-11-18 → 2026-11-25 | [#14](https://github.com/luisxavierxd/Proyecto_IOT/issues/14) | ⬜ por hacer |  |
-| PRU-2 | [#25](https://github.com/luisxavierxd/Proyecto_IOT/issues/25) Prueba del magnetómetro / brújula dentro del tubo | 2026-11-20 → 2026-11-24 | [#11](https://github.com/luisxavierxd/Proyecto_IOT/issues/11), [#12](https://github.com/luisxavierxd/Proyecto_IOT/issues/12) | ⬜ por hacer |  |
-| PRU-3 | [#26](https://github.com/luisxavierxd/Proyecto_IOT/issues/26) Prueba del acelerómetro y de la odometría en el banco | 2026-11-20 → 2026-11-25 | [#11](https://github.com/luisxavierxd/Proyecto_IOT/issues/11), [#12](https://github.com/luisxavierxd/Proyecto_IOT/issues/12), [#19](https://github.com/luisxavierxd/Proyecto_IOT/issues/19) | ⬜ por hacer | 🔴 ruta crítica |
+| ELE-1 | [#14](https://github.com/luisxavierxd/Proyecto_IOT/issues/14) Alimentación del handheld: buck propio para la Pi y monitor de la LiPo | 2026-11-17 → 2026-11-17 | — | ✅ hecho | 🔴 ruta crítica |
+| ELE-2 | [#15](https://github.com/luisxavierxd/Proyecto_IOT/issues/15) Pasar la tablet de protoboard a placa soldada | 2026-11-18 → 2026-11-17 | [#14](https://github.com/luisxavierxd/Proyecto_IOT/issues/14) | ✅ hecho |  |
+| ELE-4 | [#17](https://github.com/luisxavierxd/Proyecto_IOT/issues/17) Luz para la cámara de la boya controlada desde la tablet | 2026-11-18 → 2026-11-17 | [#16](https://github.com/luisxavierxd/Proyecto_IOT/issues/16), [#12](https://github.com/luisxavierxd/Proyecto_IOT/issues/12) | ✅ hecho | commits d9321d4 |
+| FW-5 | [#22](https://github.com/luisxavierxd/Proyecto_IOT/issues/22) Botones de la tablet: Detección y Luz | 2026-11-18 → 2026-11-17 | [#17](https://github.com/luisxavierxd/Proyecto_IOT/issues/17) | ✅ hecho | commits d9321d4 |
+| PI-1 | [#33](https://github.com/luisxavierxd/Proyecto_IOT/issues/33) Iniciar y terminar corridas desde la tablet | 2026-11-18 → 2026-11-17 | — | ✅ hecho | commits d9321d4 |
+| PI-5 | [#37](https://github.com/luisxavierxd/Proyecto_IOT/issues/37) Script de revisión de la Pi (check) | 2026-11-18 → 2026-11-17 | — | ✅ hecho | commits b2b61d2 |
+| PRU-1 | [#24](https://github.com/luisxavierxd/Proyecto_IOT/issues/24) Prueba y calibración del sensor TDS | 2026-11-18 → 2026-11-21 | [#16](https://github.com/luisxavierxd/Proyecto_IOT/issues/16) | 🟡 en curso |  |
+| FW-2 | [#19](https://github.com/luisxavierxd/Proyecto_IOT/issues/19) Odometría: distancia recorrida con acelerómetro y brújula | 2026-11-18 → 2026-11-24 | [#18](https://github.com/luisxavierxd/Proyecto_IOT/issues/18) | 🟡 en curso | 🔴 ruta crítica |
+| PRU-2 | [#25](https://github.com/luisxavierxd/Proyecto_IOT/issues/25) Prueba del magnetómetro / brújula dentro del tubo | 2026-11-20 → 2026-11-24 | [#11](https://github.com/luisxavierxd/Proyecto_IOT/issues/11), [#12](https://github.com/luisxavierxd/Proyecto_IOT/issues/12) | 🟡 en curso |  |
+| PRU-3 | [#26](https://github.com/luisxavierxd/Proyecto_IOT/issues/26) Prueba del acelerómetro y de la odometría en el banco | 2026-11-20 → 2026-11-25 | [#11](https://github.com/luisxavierxd/Proyecto_IOT/issues/11), [#12](https://github.com/luisxavierxd/Proyecto_IOT/issues/12), [#19](https://github.com/luisxavierxd/Proyecto_IOT/issues/19) | 🟡 en curso | 🔴 ruta crítica |
 | IA-1 | [#29](https://github.com/luisxavierxd/Proyecto_IOT/issues/29) Dataset de fugas: capturar y etiquetar imágenes | 2026-11-20 → 2026-11-25 | [#11](https://github.com/luisxavierxd/Proyecto_IOT/issues/11), [#48](https://github.com/luisxavierxd/Proyecto_IOT/issues/48) | ⬜ por hacer |  |
-| PI-4 | [#36](https://github.com/luisxavierxd/Proyecto_IOT/issues/36) Respaldos de MySQL e InfluxDB | 2026-11-23 → 2026-11-25 | — | ⬜ por hacer |  |
+| PI-4 | [#36](https://github.com/luisxavierxd/Proyecto_IOT/issues/36) Respaldos de MySQL e InfluxDB | 2026-11-23 → 2026-11-17 | — | ✅ hecho | commits f60555b |
 | IA-2 | [#30](https://github.com/luisxavierxd/Proyecto_IOT/issues/30) Entrenar el detector de fugas y compilarlo para el Coral | 2026-11-23 → 2026-11-27 | [#29](https://github.com/luisxavierxd/Proyecto_IOT/issues/29) | ⬜ por hacer |  |
 
 ### G5 · Expo Ingenierías · 2026-12-02
@@ -174,10 +174,10 @@ Gate G5: Expo Ingenierías (miércoles 2 de diciembre de 2026): prueba de 1 h si
 | ID | Issue | Inicio → Fin | Pred. | Estado | Notas |
 |---|---|---|---|---|---|
 | MEC-3 | [#13](https://github.com/luisxavierxd/Proyecto_IOT/issues/13) Diseño del handheld: carcasa de la Pi + pantalla + S3 | 2026-11-17 → 2026-11-27 | [#14](https://github.com/luisxavierxd/Proyecto_IOT/issues/14), [#15](https://github.com/luisxavierxd/Proyecto_IOT/issues/15) | ⬜ por hacer |  |
-| PI-2 | [#34](https://github.com/luisxavierxd/Proyecto_IOT/issues/34) Reporte de inspección por corrida (PDF/CSV) | 2026-11-23 → 2026-11-27 | [#33](https://github.com/luisxavierxd/Proyecto_IOT/issues/33) | ⬜ por hacer |  |
-| PRU-4 | [#27](https://github.com/luisxavierxd/Proyecto_IOT/issues/27) Autonomía de baterías (handheld y boya) | 2026-11-24 → 2026-11-27 | [#14](https://github.com/luisxavierxd/Proyecto_IOT/issues/14) | ⬜ por hacer |  |
-| DOC-1 | [#38](https://github.com/luisxavierxd/Proyecto_IOT/issues/38) Manual del operador de Ductobot | 2026-11-25 → 2026-11-30 | [#27](https://github.com/luisxavierxd/Proyecto_IOT/issues/27) | ⬜ por hacer |  |
-| PRU-5 | [#28](https://github.com/luisxavierxd/Proyecto_IOT/issues/28) Prueba de integración de 1 h (soak) | 2026-11-26 → 2026-11-28 | [#26](https://github.com/luisxavierxd/Proyecto_IOT/issues/26), [#14](https://github.com/luisxavierxd/Proyecto_IOT/issues/14) | ⬜ por hacer | 🔴 ruta crítica |
+| PI-2 | [#34](https://github.com/luisxavierxd/Proyecto_IOT/issues/34) Reporte de inspección por corrida (PDF/CSV) | 2026-11-23 → 2026-11-17 | [#33](https://github.com/luisxavierxd/Proyecto_IOT/issues/33) | ✅ hecho | commits a6fd39a |
+| PRU-4 | [#27](https://github.com/luisxavierxd/Proyecto_IOT/issues/27) Autonomía de baterías (handheld y boya) | 2026-11-24 → 2026-11-27 | [#14](https://github.com/luisxavierxd/Proyecto_IOT/issues/14) | 🟡 en curso |  |
+| DOC-1 | [#38](https://github.com/luisxavierxd/Proyecto_IOT/issues/38) Manual del operador de Ductobot | 2026-11-25 → 2026-11-30 | [#27](https://github.com/luisxavierxd/Proyecto_IOT/issues/27) | 🟡 en curso |  |
+| PRU-5 | [#28](https://github.com/luisxavierxd/Proyecto_IOT/issues/28) Prueba de integración de 1 h (soak) | 2026-11-26 → 2026-11-28 | [#26](https://github.com/luisxavierxd/Proyecto_IOT/issues/26), [#14](https://github.com/luisxavierxd/Proyecto_IOT/issues/14) | 🟡 en curso | 🔴 ruta crítica |
 | IA-4 | [#32](https://github.com/luisxavierxd/Proyecto_IOT/issues/32) Validar las fugas por cámara y evitar falsos positivos | 2026-11-27 → 2026-11-30 | [#31](https://github.com/luisxavierxd/Proyecto_IOT/issues/31) | ⬜ por hacer |  |
 | DOC-3 | [#40](https://github.com/luisxavierxd/Proyecto_IOT/issues/40) Presentación y video demo del reto | 2026-11-27 → 2026-12-01 | [#28](https://github.com/luisxavierxd/Proyecto_IOT/issues/28) | ⬜ por hacer | 🔴 ruta crítica |
 
