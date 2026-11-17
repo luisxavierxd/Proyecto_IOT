@@ -7,6 +7,7 @@ import { query } from "./influx";
 import { leaksFrom, newestLeak } from "./leaks";
 import { buildFlux, grafanaBase, grafanaLink, runsFlux, runsFromRows, type RunInfo } from "./queries";
 import type { PanelCtx } from "./readings";
+import { reportHtml, summarize } from "./report";
 import { emptySession, numericFields, type Session } from "./session";
 import { setTheme, THEME_LABEL, useTheme, type ThemeName } from "./theme";
 
@@ -175,6 +176,15 @@ export default function App() {
   );
   const freshLeak = newestLeak(leaks, now);
 
+  // Reporte de la corrida completa (no solo hasta el cursor), en otra pestaña para imprimir o guardar como PDF
+  const openReport = () => {
+    if (!run) return;
+    const html = reportHtml(summarize(run.run, session, leaksFrom(fugas)), session.tables.telemetria, location.href, true);
+    const url = URL.createObjectURL(new Blob([html], { type: "text/html" }));
+    window.open(url, "_blank");
+    setTimeout(() => URL.revokeObjectURL(url), 60_000);
+  };
+
   const grafana = config && !readOnly
     ? grafanaLink(
         grafanaBase(config.grafanaUrl, location),
@@ -210,6 +220,11 @@ export default function App() {
             >
               <span className="num">{leaks.length}</span> {leaks.length === 1 ? "fuga" : "fugas"}
             </span>
+          )}
+          {run && (
+            <button className="btn" onClick={openReport} title="Reporte de la corrida: resumen, fugas con foto, perfil de TDS y CSV">
+              Reporte
+            </button>
           )}
           <StatusPill
             status={
