@@ -34,13 +34,14 @@ bash video/conectar_gopro.sh || echo ">> aviso: no se configuró la Wi-Fi de la 
 echo ">> Stack de Docker (InfluxDB, MySQL, Grafana, Adminer, Web)"
 docker compose up -d --build
 
-for s in ductobot-receptor ductobot-video; do
+for s in ductobot-receptor ductobot-video ductobot-respaldo; do
     echo ">> Servicio $s"
     sed -e "s|__USUARIO__|$USER|g" -e "s|__RASP__|$AQUI|g" $s.service \
         | sudo tee /etc/systemd/system/$s.service > /dev/null
 done
+sudo cp ductobot-respaldo.timer /etc/systemd/system/
 sudo systemctl daemon-reload
-sudo systemctl enable --now ductobot-receptor ductobot-video
+sudo systemctl enable --now ductobot-receptor ductobot-video ductobot-respaldo.timer
 sudo systemctl restart ductobot-receptor ductobot-video
 
 # Web y Grafana por HTTPS para toda la tailnet (si Serve está habilitado en la tailnet)
@@ -55,3 +56,4 @@ echo "  InfluxDB http://$IP:8087  (admin / INFLUX_PASSWORD)"
 echo "  Adminer  http://$IP:8081  (servidor mysql, usuario MYSQL_USER)"
 echo "  Video    http://$IP:8090/stream.mjpg  (directo; en la web va en el panel Video)"
 echo "  Logs:  journalctl -u ductobot-receptor -f   /   journalctl -u ductobot-video -f"
+echo "  Revisión antes de una prueba: ./check.sh    Respaldo diario a las 3:00 (./respaldar.sh a mano)"
