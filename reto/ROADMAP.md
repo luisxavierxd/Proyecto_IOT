@@ -22,7 +22,7 @@
 | **G1 · Tablet y servidor** | 2026-10-19 | Tablet S3 con dashboard LVGL, Pi con receptor, InfluxDB, MySQL y Grafana, web en Tailscale y video de la GoPro con registro de fugas, todo con datos simulados. | 4 | 4 |
 | **G2 · Boya y enlace** | 2026-11-01 | La boya manda datos reales de sus sensores por ESP-NOW, la tablet los recibe sin simulación, el video se ve en la tablet y el sistema está documentado (esquemáticos, diccionario de datos). | 8 | 8 |
 | **G3 · Integración y publicación** | 2026-11-15 | Práctica 2 entregada, dashboard público de solo lectura en ductobot.dev, versión móvil, identidad de marca en tablet y web, y holder de la cámara diseñado. | 7 | 6 |
-| **G4 · Banco y pruebas** | 2026-11-25 | Banco de tubería y boya física armados; sensores, odometría y enlace validados en el banco; alimentación del handheld resuelta; detector de fugas corriendo si llega a tiempo. | 19 | 11 |
+| **G4 · Banco y pruebas** | 2026-11-25 | Banco de tubería y boya física armados; sensores, odometría y enlace validados en el banco; alimentación del handheld resuelta; detector de fugas corriendo si llega a tiempo. | 19 | 12 |
 | **G5 · Expo Ingenierías** | 2026-12-02 | Expo Ingenierías (miércoles 2 de diciembre de 2026): prueba de 1 h sin fallas, handheld cerrado, manual del operador, presentación y video demo listos. | 7 | 1 |
 
 ```mermaid
@@ -58,8 +58,8 @@ gantt
     WEB-4 Versión móvil del dashboard : done, web_4, 2026-11-11, 2026-11-11
     section G4  Banco y pruebas
     MEC-2 Diseño físico de la boya (el vehículo que rec… : crit, mec_2, 2026-11-04, 2026-11-20
+    IA-3 Correr el detector en la Pi (Coral en Ubuntu 2… : done, ia_3, 2026-11-09, 2026-11-17
     MEC-1 Diseño físico del banco de pruebas (tubería) : done, crit, mec_1, 2026-11-09, 2026-11-17
-    IA-3 Correr el detector en la Pi (Coral en Ubuntu 2… : active, ia_3, 2026-11-09, 2026-11-27
     ELE-5 Boya no arranca con batería (brownout y GND f… : done, ele_5, 2026-11-13, 2026-11-17
     FW-8 LED de enlace en la boya y la tablet sigue a l… : done, fw_8, 2026-11-17, 2026-11-17
     FW-9 Tablet apagar el LED RGB de la DevKit (GPIO48… : done, fw_9, 2026-11-17, 2026-11-17
@@ -148,8 +148,8 @@ Gate G4: Banco de tubería y boya física armados; sensores, odometría y enlace
 | ID | Issue | Inicio → Fin | Pred. | Estado | Notas |
 |---|---|---|---|---|---|
 | MEC-2 | [#12](https://github.com/luisxavierxd/Proyecto_IOT/issues/12) Diseño físico de la boya (el vehículo que recorre el tubo) | 2026-11-04 → 2026-11-20 | [#16](https://github.com/luisxavierxd/Proyecto_IOT/issues/16), [#48](https://github.com/luisxavierxd/Proyecto_IOT/issues/48) | ⬜ por hacer | 🔴 ruta crítica |
+| IA-3 | [#31](https://github.com/luisxavierxd/Proyecto_IOT/issues/31) Correr el detector en la Pi (Coral en Ubuntu 24.04) | 2026-11-09 → 2026-11-17 | [#30](https://github.com/luisxavierxd/Proyecto_IOT/issues/30) | ✅ hecho | commits 3a39efc, 3260bbf |
 | MEC-1 | [#11](https://github.com/luisxavierxd/Proyecto_IOT/issues/11) Diseño físico del banco de pruebas (tubería) | 2026-11-09 → 2026-11-17 | — | ✅ hecho | 🔴 ruta crítica |
-| IA-3 | [#31](https://github.com/luisxavierxd/Proyecto_IOT/issues/31) Correr el detector en la Pi (Coral en Ubuntu 24.04) | 2026-11-09 → 2026-11-27 | [#30](https://github.com/luisxavierxd/Proyecto_IOT/issues/30) | 🟡 en curso |  |
 | ELE-5 | [#51](https://github.com/luisxavierxd/Proyecto_IOT/issues/51) Boya: no arranca con batería (brownout y GND flotante) | 2026-11-13 → 2026-11-17 | [#16](https://github.com/luisxavierxd/Proyecto_IOT/issues/16) | ✅ hecho | commits ac0b932 |
 | FW-8 | [#52](https://github.com/luisxavierxd/Proyecto_IOT/issues/52) LED de enlace en la boya y la tablet sigue a la boya aunque cambie de placa | 2026-11-17 → 2026-11-17 | [#20](https://github.com/luisxavierxd/Proyecto_IOT/issues/20) | ✅ hecho | commits ac0b932 |
 | FW-9 | [#53](https://github.com/luisxavierxd/Proyecto_IOT/issues/53) Tablet: apagar el LED RGB de la DevKit (GPIO48 compartido con RD) | 2026-11-17 → 2026-11-17 | [#8](https://github.com/luisxavierxd/Proyecto_IOT/issues/8) | ✅ hecho | commits 1dc1397 |
@@ -190,7 +190,7 @@ La rúbrica pide al menos 2 sensores y 2 actuadores, inteligencia que resuelva u
 | 1. Sistemas digitales | 40 | ESP-NOW boya↔tablet, JSON por serial tablet↔Pi, I2C a los sensores, HTTP con la GoPro y la web, MQTT (Práctica 2). Lógica: alarma por TDS, fugas por metro, detector de quieta en la odometría, corridas | ✅ |
 | 2. Bases de datos | 40 | MySQL (tablas `telemetria`, `fugas`, `eventos`, `estado_pi`; vistas `resumen_corridas`, `tds_por_metro`; diccionario de datos) e InfluxDB, con respaldo diario (PI-4) | ✅ |
 | 3. Usabilidad | 20 | Tablet táctil, dashboard web con versión móvil (WEB-4), ductobot.dev (WEB-3), reporte PDF y CSV (PI-2), manual del operador (DOC-1) | ✅ |
-| 4. Inteligencia | 40 | Detección de fugas por TDS (automática) y por cámara en el Coral (IA-1 a IA-4, falta el modelo); ubicación de cada fuga por metro de tubería | ⚠️ falta el modelo de la cámara |
+| 4. Inteligencia | 40 | Detección de fugas por TDS (automática) y por cámara: YOLOv8 (dataset público de drenajes) en el Coral a ~15 fps (IA-3); cada fuga se ubica por metro de tubería | ⚠️ falta validar la cámara dentro del tubo (IA-4) |
 | 5. Sensores y actuadores | 40 | Sensores: MPU6050 (acelerómetro y giroscopio), QMC5883L (brújula), sonda TDS y GoPro HERO4 Silver. Actuadores: pantalla táctil de la tablet (SSD1963, muestra datos, video y alarmas) y LED de estado de la boya (GPIO2, enlace con la tablet, FW-8) | ✅ |
 | 6. Administración de proyectos | 20 | Este roadmap (gates y Gantt) y el Project de GitHub (tablero, línea de tiempo, issues con commits) | ✅ |
 | 2 ESP32 + Raspberry Pi, enlace inalámbrico | — | Boya (ESP32) + tablet (ESP32-S3) + Raspberry Pi 5; ESP-NOW entre los dos ESP32 | ✅ |

@@ -4,7 +4,7 @@
 
 **Plan y tareas:** [`ROADMAP.md`](ROADMAP.md) (gates, Gantt e issues hacia Expo Ingenierías, 2 de diciembre de 2026) · [Project](https://github.com/users/luisxavierxd/projects/5)
 
-**Estado:** la tablet (ESP32-S3), la Raspberry Pi (bases de datos, Grafana, web, video de la GoPro) y el registro de fugas funcionan. El ESP32 de la boya (`esp32/`) manda a la tablet por ESP-NOW las lecturas **reales** de la IMU (MPU6050), la brújula (QMC5883L) y la sonda TDS; si un sensor falta, ese valor se simula y el paquete lo marca. El dashboard también está publicado en solo lectura en https://ductobot.dev. El detector de fugas por cámara espera su modelo (IA-1 a IA-4).
+**Estado:** la tablet (ESP32-S3), la Raspberry Pi (bases de datos, Grafana, web, video de la GoPro) y el registro de fugas funcionan. El ESP32 de la boya (`esp32/`) manda a la tablet por ESP-NOW las lecturas **reales** de la IMU (MPU6050), la brújula (QMC5883L) y la sonda TDS; si un sensor falta, ese valor se simula y el paquete lo marca. El dashboard también está publicado en solo lectura en https://ductobot.dev. El detector de fugas por cámara corre en el Coral con un YOLOv8 entrenado con un dataset público de drenajes; falta validarlo dentro del tubo del banco (IA-4).
 
 | | |
 |---|---|
@@ -91,7 +91,7 @@ flowchart LR
 | InfluxDB, MySQL, Grafana, Adminer, web | Real | `rasp/docker-compose.yml` |
 | Video de la GoPro en la web | Real (se reconecta sola si la cámara se reinicia) | `rasp/video/video.py` |
 | Video en la pantalla de la tablet | Real: JPEG por el CH343 a 2 Mbaud | `esp32-s3/src/video.cpp`, `rasp/video/` |
-| Detector de fugas por cámara | **Sin modelo** (el Coral se detecta, pero no hay `.tflite`) | `rasp/modelos/` |
+| Detector de fugas por cámara | Real: YOLOv8 de 15 clases (dataset público de drenajes) en el Coral, ~15 fps. Falta validarlo dentro del tubo (IA-4) | `rasp/modelos/`, `rasp/video/video.py` |
 | Fugas por TDS y por botón Marcar fuga | Real | `rasp/receptor/receptor.py` |
 | Botones Detección y Nueva corrida | Real: Detección prende/apaga el detector; Nueva corrida reinicia la distancia y abre una corrida nueva. Todos quedan en la tabla `eventos` | `esp32-s3/src/ui.cpp`, `rasp/receptor/receptor.py` |
 | Luz de la cámara | Luz de buceo con su propio interruptor (no la controla el sistema) | — |
