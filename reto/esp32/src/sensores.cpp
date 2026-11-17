@@ -18,6 +18,7 @@
 #define RUMBO_INVERTIDO 0
 #define DECLINACION_DEG 0        // declinación magnética del lugar (en CDMX ~ +4°); 0 = norte magnético
 #define G 9.80665f
+#define TDS_K 1.0f               // calibración del TDS contra un medidor comercial (docs/pruebas/tds.md): ppm × TDS_K
 
 #define MPU 0x68
 #define HMC 0x1E
@@ -173,7 +174,7 @@ static float tds_desde_mv(float mv, float temp_c)
 {
     float v = mv / 1000.0f / (1.0f + 0.02f * (temp_c - 25.0f));   // compensación a 25 °C
     float ppm = (133.42f * v * v * v - 255.86f * v * v + 857.39f * v) * 0.5f;
-    return max(ppm, 0.0f);
+    return max(ppm * TDS_K, 0.0f);
 }
 
 static void tds_muestrear()
