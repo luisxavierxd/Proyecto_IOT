@@ -4,6 +4,7 @@
 //
 // - La boya manda un PaqueteBoya cada 500 ms por broadcast (a FF:FF:FF:FF:FF:FF): no hace falta configurar MACs.
 // - La tablet aprende la MAC de la boya del primer paquete y le contesta con ComandoBoya (luz, reiniciar distancia).
+// - La tablet le manda CMD_LATIDO cada segundo: así la boya sabe que la oyen (prende su LED de enlace).
 // - Los dos usan el canal fijo CANAL_ESPNOW y no se conectan a ningún Wi-Fi.
 #include <stdint.h>
 
@@ -30,7 +31,7 @@ struct __attribute__((packed)) PaqueteBoya {
     float temp_agua_c;        // NAN si no hay sensor
 };
 
-enum TipoComando : uint8_t { CMD_LUZ = 1, CMD_REINICIAR_DISTANCIA = 2 };
+enum TipoComando : uint8_t { CMD_LUZ = 1, CMD_REINICIAR_DISTANCIA = 2, CMD_LATIDO = 3 };
 
 struct __attribute__((packed)) ComandoBoya {
     uint32_t magia;           // MAGIA_DUCTOBOT

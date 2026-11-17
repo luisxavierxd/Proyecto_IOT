@@ -1,6 +1,7 @@
 // Enlace con la boya por ESP-NOW (ver paquete_boya.h).
 // La S3 no se conecta a ningún Wi-Fi: solo escucha en CANAL_ESPNOW los paquetes que la boya manda por broadcast.
-// La MAC de la boya se aprende del primer paquete; con ella se le mandan los comandos (luz, reiniciar distancia).
+// La MAC de la boya se aprende del primer paquete; con ella se le mandan los comandos (luz, reiniciar distancia)
+// y un latido cada segundo para que la boya prenda su LED de enlace.
 #include <WiFi.h>
 #include <esp_now.h>
 #include <esp_wifi.h>
@@ -8,14 +9,16 @@
 #include "paquete_boya.h"
 
 #define TIMEOUT_BOYA_MS 2000
+#define LATIDO_MS 1000
 
 static portMUX_TYPE candado = portMUX_INITIALIZER_UNLOCKED;
 static PaqueteBoya recibido;
 static int rssi_recibido = 0;
 static volatile bool hay_paquete = false;
-static uint8_t mac_boya[6];
+static uint8_t mac_boya[6], mac_recibida[6];
 static bool conozco_boya = false;
-static uint32_t ultimo_rx = 0;
+static uint32_t ultimo_rx = 0, ultimo_latido = 0;
+static void mandar(TipoComando tipo, uint8_t valor);
 static bool hubo_boya = false;
 
 // Corre en la tarea del Wi-Fi: solo copia el paquete; el loop lo procesa
@@ -27,7 +30,7 @@ static void al_recibir(const esp_now_recv_info_t *info, const uint8_t *datos, in
     portENTER_CRITICAL(&candado);
     memcpy(&recibido, datos, sizeof recibido);
     rssi_recibido = info->rx_ctrl ? info->rx_ctrl->rssi : 0;
-    if (!conozco_boya) memcpy(mac_boya, info->src_addr, 6);
+    memcpy(mac_recibida, info->src_addr, 6);
     hay_paquete = true;
     portEXIT_CRITICAL(&candado);
 }
@@ -53,13 +56,19 @@ void enlace_boya_actualizar()
     if (hay_paquete) {
         PaqueteBoya p;
         int rssi;
+        uint8_t mac[6];
         portENTER_CRITICAL(&candado);
         p = recibido;
         rssi = rssi_recibido;
+        memcpy(mac, mac_recibida, 6);
         hay_paquete = false;
         portEXIT_CRITICAL(&candado);
 
-        if (!conozco_boya) {
+        // Si cambian la boya (otra placa = otra MAC), se sigue a la que esté transmitiendo
+        if (!conozco_boya || memcmp(mac, mac_boya, 6) != 0) {
+            if (conozco_boya) esp_now_del_peer(mac_boya);
+            memcpy(mac_boya, mac, 6);
+            hubo_boya = false;   // seq empieza de nuevo: no contar pérdidas contra la boya anterior
             conozco_boya = true;
             esp_now_peer_info_t peer = {};
             memcpy(peer.peer_addr, mac_boya, 6);
@@ -90,6 +99,10 @@ void enlace_boya_actualizar()
     }
     estado.ultimo_rx_s = hubo_boya ? (millis() - ultimo_rx) / 1000.0f : 0;
     estado.boya_ok = hubo_boya && millis() - ultimo_rx < TIMEOUT_BOYA_MS;
+    if (estado.boya_ok && millis() - ultimo_latido >= LATIDO_MS) {
+        ultimo_latido = millis();
+        mandar(CMD_LATIDO, 0);
+    }
 }
 
 static void mandar(TipoComando tipo, uint8_t valor)

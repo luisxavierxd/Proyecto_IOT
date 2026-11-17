@@ -16,7 +16,9 @@
 #define PIN_SDA 21
 #define PIN_SCL 22
 #define PIN_TDS 34          // ADC1 (solo entrada); el ADC2 no sirve con el radio prendido
-#define PIN_LUZ 2           // por ahora el LED azul de la DevKit; después el MOSFET de la luz
+#define PIN_LED_ENLACE 2    // LED azul de la DevKit: prendido = la tablet está recibiendo a la boya
+#define PIN_LUZ -1          // MOSFET de la luz (todavía no hay): por ahora solo se guarda el estado
+#define LATIDO_TIMEOUT_MS 3000   // sin latido de la tablet en este tiempo = sin enlace
 #define TDS_CONECTADO 1     // 0 = simular el TDS (sin sonda)
 #define TDS_ALARMA 900      // ppm
 
@@ -24,6 +26,7 @@ static const uint8_t BROADCAST[6] = {0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF};
 static PaqueteBoya p = {};
 static float distancia_sim = 0;
 static volatile bool pedir_reinicio = false;
+static volatile uint32_t ultimo_latido = 0;   // millis() del último CMD_LATIDO (0 = nunca)
 
 // ── I2C: qué hay conectado ──────────────────────────────────────────────────
 static const char *que_es(uint8_t dir)
@@ -71,9 +74,11 @@ static void al_recibir(const esp_now_recv_info_t *info, const uint8_t *datos, in
     if (c.magia != MAGIA_DUCTOBOT) return;
     if (c.tipo == CMD_LUZ) {
         p.luz = c.valor ? 1 : 0;
-        digitalWrite(PIN_LUZ, p.luz);
+        if (PIN_LUZ >= 0) digitalWrite(PIN_LUZ, p.luz);
     } else if (c.tipo == CMD_REINICIAR_DISTANCIA) {
         pedir_reinicio = true;
+    } else if (c.tipo == CMD_LATIDO) {
+        ultimo_latido = millis();
     }
 }
 
@@ -122,8 +127,12 @@ void setup()
     Serial.begin(115200);
     delay(200);
     Serial.println("\n=== Ductobot boya ===");
-    pinMode(PIN_LUZ, OUTPUT);
-    digitalWrite(PIN_LUZ, LOW);
+    pinMode(PIN_LED_ENLACE, OUTPUT);
+    digitalWrite(PIN_LED_ENLACE, HIGH);   // prendido mientras arranca: si se queda prendido, se trabó en setup()
+    if (PIN_LUZ >= 0) {
+        pinMode(PIN_LUZ, OUTPUT);
+        digitalWrite(PIN_LUZ, LOW);
+    }
     if (!escanear_i2c(PIN_SDA, PIN_SCL) && escanear_i2c(PIN_SCL, PIN_SDA))
         Serial.println("i2c: >>> SDA y SCL estan CRUZADOS: intercambiar los cables 21 y 22");
     sensores_iniciar(PIN_SDA, PIN_SCL, TDS_CONECTADO ? PIN_TDS : -1);
@@ -138,6 +147,8 @@ void loop()
     static uint32_t anterior = millis(), ultimo_log = 0;
     sensores_actualizar();
     uint32_t ahora = millis();
+    uint32_t latido = ultimo_latido;
+    digitalWrite(PIN_LED_ENLACE, latido && ahora - latido < LATIDO_TIMEOUT_MS);
     if (ahora - anterior < PERIODO_MS) {
         delay(1);
         return;
@@ -175,9 +186,9 @@ void loop()
 
     if (ahora - ultimo_log >= 2000) {
         ultimo_log = ahora;
-        Serial.printf("seq=%lu dist=%.2f m vel=%.2f rumbo=%.0f%s tds=%.0f ppm (%.0f mV) a=%.2f,%.2f,%.2f g luz=%d sim=0x%02X\n",
+        Serial.printf("seq=%lu dist=%.2f m vel=%.2f rumbo=%.0f%s tds=%.0f ppm (%.0f mV) a=%.2f,%.2f,%.2f g luz=%d sim=0x%02X enlace=%d\n",
                       (unsigned long)p.seq, p.distancia_m, p.velocidad_ms, p.rumbo_deg,
                       lect.mag_ok && !lect.mag_calibrado ? " (sin calibrar)" : "", p.tds_ppm, lect.tds_mv, lect.ax,
-                      lect.ay, lect.az, p.luz, p.simulado);
+                      lect.ay, lect.az, p.luz, p.simulado, digitalRead(PIN_LED_ENLACE));
     }
 }

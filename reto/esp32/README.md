@@ -7,7 +7,7 @@
 | | |
 |---|---|
 | Entradas | MPU6050 y QMC5883L por I2C, sonda TDS analógica (TDS Meter v1.0), comandos de la tablet por ESP-NOW |
-| Salidas | `PaqueteBoya` por ESP-NOW cada 500 ms, LED/luz en GPIO2, log por el USB |
+| Salidas | `PaqueteBoya` por ESP-NOW cada 500 ms, LED de enlace en GPIO2, log por el USB |
 | Depende de | ESP32 DevKit (ESP32-D0WD-V3, USB CP210x), Arduino core 3.x de pioarduino |
 
 ## En palabras simples
@@ -27,8 +27,11 @@ sequenceDiagram
         S3->>S3: aprende la MAC de la boya, RSSI, pérdidas por huecos en seq
         S3->>PI: línea JSON t=tel con "sim"
     end
+    loop cada segundo
+        S3->>B: ComandoBoya CMD_LATIDO
+        B->>B: GPIO2 prendido (se apaga a los 3 s sin latido)
+    end
     S3->>B: ComandoBoya CMD_LUZ al tocar el botón Luz
-    B->>B: GPIO2 prende o apaga
 ```
 
 El formato está en [`include/paquete_boya.h`](include/paquete_boya.h). **Ese archivo está copiado igual en `reto/esp32-s3/include/`**: si se cambia uno, hay que cambiar el otro y subir `VERSION_PAQUETE`, o la tablet descarta los paquetes.
@@ -45,7 +48,7 @@ El formato está en [`include/paquete_boya.h`](include/paquete_boya.h). **Ese ar
 | `distancia_m`, `velocidad_ms`, `rumbo_deg`, `tds_ppm` | float | lo que muestra la tablet |
 | `temp_agua_c` | float | `NAN` mientras no haya sensor |
 
-Comandos de la tablet (`ComandoBoya`): `CMD_LUZ` (valor 1/0) y `CMD_REINICIAR_DISTANCIA`.
+Comandos de la tablet (`ComandoBoya`): `CMD_LUZ` (valor 1/0), `CMD_REINICIAR_DISTANCIA` y `CMD_LATIDO` (cada segundo, para el LED de enlace). Si se cambia la placa de la boya, la tablet sigue a la MAC que esté transmitiendo; no hay que reiniciarla.
 
 ## Esquemático eléctrico
 
@@ -60,7 +63,7 @@ Clic en la imagen para abrir la versión SVG. Se genera con [`docs/esquematico_b
 | 21 | SDA de la IMU | I2C |
 | 22 | SCL de la IMU | I2C |
 | 34 | Salida analógica de la sonda TDS | ADC1, solo entrada. El ADC2 no sirve con el radio prendido |
-| 2 | Luz | Hoy el LED azul de la DevKit; después un MOSFET para la luz de la cámara (issue ELE-5) |
+| 2 | LED de enlace | LED azul de la DevKit: prendido al arrancar, luego prendido = la tablet la oye. La luz de la cámara (MOSFET, issue ELE-5) va en `PIN_LUZ`, hoy sin pin |
 
 ```mermaid
 flowchart LR
@@ -74,7 +77,7 @@ flowchart LR
     end
     imu["MPU6050 + QMC5883L<br/>I2C"]
     tds["TDS Meter v1.0"]
-    luz["LED / MOSFET de la luz"]
+    luz["LED azul de enlace"]
     g21 --- imu
     g22 --- imu
     v33 --- imu
@@ -124,4 +127,6 @@ seq=4 dist=1.12 m vel=0.37 rumbo=108 tds=284 alarma=0 luz=0 sim=0x03
 |---|---|
 | La tablet dice BOYA SIN SEÑAL | Boya apagada o reiniciándose; las dos tienen que usar el mismo `CANAL_ESPNOW` y la misma `VERSION_PAQUETE` |
 | `seq` vuelve a 1 | La boya se reinició (monitor serial abierto, batería baja) |
+| Se reinicia sola con `Brownout detector was triggered` al encender el radio | El 3V3 se cae con el pico del Wi-Fi (~400 mA): GND flotante o mal contacto, puerto USB débil, o VIN con menos de ~5 V (el pin 3V3 tiene que medir 3.2–3.4 V). Revisar GND primero |
+| El LED azul nunca se prende con batería | La boya no arranca: medir 3V3 y revisar GND común |
 | Pérdidas altas | Antena tapada o dentro de agua: la antena tiene que ir arriba de la línea de agua (issue MEC-2) |
