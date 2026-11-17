@@ -22,7 +22,7 @@
 | **G1 · Tablet y servidor** | 2026-10-19 | Tablet S3 con dashboard LVGL, Pi con receptor, InfluxDB, MySQL y Grafana, web en Tailscale y video de la GoPro con registro de fugas, todo con datos simulados. | 4 | 4 |
 | **G2 · Boya y enlace** | 2026-11-01 | La boya manda datos reales de sus sensores por ESP-NOW, la tablet los recibe sin simulación, el video se ve en la tablet y el sistema está documentado (esquemáticos, diccionario de datos). | 8 | 8 |
 | **G3 · Integración y publicación** | 2026-11-15 | Práctica 2 entregada, dashboard público de solo lectura en ductobot.dev, versión móvil, identidad de marca en tablet y web, y holder de la cámara diseñado. | 7 | 6 |
-| **G4 · Banco y pruebas** | 2026-11-25 | Banco de tubería y boya física armados; sensores, odometría y enlace validados en el banco; alimentación del handheld resuelta; detector de fugas corriendo si llega a tiempo. | 19 | 12 |
+| **G4 · Banco y pruebas** | 2026-11-25 | Banco de tubería y boya física armados; sensores, odometría y enlace validados en el banco; alimentación del handheld resuelta; detector de fugas corriendo si llega a tiempo. | 19 | 13 |
 | **G5 · Expo Ingenierías** | 2026-12-02 | Expo Ingenierías (miércoles 2 de diciembre de 2026): prueba de 1 h sin fallas, handheld cerrado, manual del operador, presentación y video demo listos. | 7 | 1 |
 
 ```mermaid
@@ -74,8 +74,8 @@ gantt
     PRU-2 Prueba del magnetómetro / brújula dentro del… : active, pru_2, 2026-11-20, 2026-11-24
     PRU-3 Prueba del acelerómetro y de la odometría en… : active, crit, pru_3, 2026-11-20, 2026-11-25
     IA-1 Dataset de fugas capturar y etiquetar imágenes : ia_1, 2026-11-20, 2026-11-25
+    IA-2 Entrenar el detector de fugas y compilarlo par… : done, ia_2, 2026-11-23, 2026-11-11
     PI-4 Respaldos de MySQL e InfluxDB : done, pi_4, 2026-11-23, 2026-11-17
-    IA-2 Entrenar el detector de fugas y compilarlo par… : ia_2, 2026-11-23, 2026-11-27
     section G5  Expo Ingenierías
     MEC-3 Diseño del handheld carcasa de la Pi + pantal… : mec_3, 2026-11-17, 2026-11-27
     PI-2 Reporte de inspección por corrida (PDF/CSV) : done, pi_2, 2026-11-23, 2026-11-17
@@ -164,8 +164,8 @@ Gate G4: Banco de tubería y boya física armados; sensores, odometría y enlace
 | PRU-2 | [#25](https://github.com/luisxavierxd/Proyecto_IOT/issues/25) Prueba del magnetómetro / brújula dentro del tubo | 2026-11-20 → 2026-11-24 | [#11](https://github.com/luisxavierxd/Proyecto_IOT/issues/11), [#12](https://github.com/luisxavierxd/Proyecto_IOT/issues/12) | 🟡 en curso |  |
 | PRU-3 | [#26](https://github.com/luisxavierxd/Proyecto_IOT/issues/26) Prueba del acelerómetro y de la odometría en el banco | 2026-11-20 → 2026-11-25 | [#11](https://github.com/luisxavierxd/Proyecto_IOT/issues/11), [#12](https://github.com/luisxavierxd/Proyecto_IOT/issues/12), [#19](https://github.com/luisxavierxd/Proyecto_IOT/issues/19) | 🟡 en curso | 🔴 ruta crítica |
 | IA-1 | [#29](https://github.com/luisxavierxd/Proyecto_IOT/issues/29) Dataset de fugas: capturar y etiquetar imágenes | 2026-11-20 → 2026-11-25 | [#11](https://github.com/luisxavierxd/Proyecto_IOT/issues/11), [#48](https://github.com/luisxavierxd/Proyecto_IOT/issues/48) | ⬜ por hacer |  |
+| IA-2 | [#30](https://github.com/luisxavierxd/Proyecto_IOT/issues/30) Entrenar el detector de fugas y compilarlo para el Coral | 2026-11-23 → 2026-11-11 | [#29](https://github.com/luisxavierxd/Proyecto_IOT/issues/29) | ✅ hecho | commits 3a39efc |
 | PI-4 | [#36](https://github.com/luisxavierxd/Proyecto_IOT/issues/36) Respaldos de MySQL e InfluxDB | 2026-11-23 → 2026-11-17 | — | ✅ hecho | commits f60555b |
-| IA-2 | [#30](https://github.com/luisxavierxd/Proyecto_IOT/issues/30) Entrenar el detector de fugas y compilarlo para el Coral | 2026-11-23 → 2026-11-27 | [#29](https://github.com/luisxavierxd/Proyecto_IOT/issues/29) | ⬜ por hacer |  |
 
 ### G5 · Expo Ingenierías · 2026-12-02
 
