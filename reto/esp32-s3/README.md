@@ -60,7 +60,7 @@ El touch es **resistivo**: funciona por presión, no por contacto como un celula
 | 40 | RS | comando (bajo) o dato (alto) |
 | 41 | CS | selección del chip |
 | 42 | REST | reset del SSD1963 |
-| 48 | RD | pulso de lectura. **Tiene que estar conectado**: sin él no se lee el ID. GPIO48 también maneja el LED WS2812 de la DevKit, por eso parpadea |
+| 48 | RD | pulso de lectura. **Tiene que estar conectado**: sin él no se lee el ID. GPIO48 también maneja el LED WS2812 de la DevKit: los pulsos de RD lo prenden, y el firmware lo apaga al arrancar (`apagar_led_rgb()`) |
 | 47 | T_CLK | reloj SPI del touch |
 | 21 | T_DIN | MOSI del touch |
 | 1 | T_DO | MISO del touch |
@@ -385,7 +385,7 @@ reto/rasp/flashear.sh
 | El touch toca en otro lugar | Recalibrar (reloj 3 s); tocar exactamente la punta de cada flecha |
 | La Pi no encuentra la S3 | Cable al puerto CH343, no al nativo; `ls /dev/ttyACM*` en la Pi |
 | Pantallazo azul en la laptop | Se conectó el USB nativo. No hacerlo |
-| LED RGB de la placa parpadea | Normal: GPIO48 es RD de la pantalla y también el LED |
+| LED RGB de la placa prendido | GPIO48 es RD de la pantalla y también el LED; `apagar_led_rgb()` lo apaga después de `lcd.init()`. Si se vuelve a prender, algo leyó de la pantalla (RD) |
 
 ## Mini glosario
 

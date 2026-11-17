@@ -4,6 +4,7 @@
 // Para repetirla, mantener la pantalla tocada mientras arranca (o presionar RST con el dedo en la pantalla).
 #include <Arduino.h>
 #include <Preferences.h>
+#include <soc/gpio_reg.h>
 #include <lvgl.h>
 #include "pantalla.h"
 #include "estado.h"
@@ -62,6 +63,31 @@ static void esperar_pantalla()
         delay(200);
     }
     Serial.printf("pantalla: SSD1963 listo (%d reintentos, %lu ms)\n", intentos, (unsigned long)(millis() - t0));
+}
+
+// ── LED RGB de la DevKit ────────────────────────────────────────────────────
+// En la DevKitC-1 v1.0 el LED WS2812 está en GPIO48, que también es RD de la pantalla: los pulsos de RD
+// (lectura del ID al arrancar) le llegan como datos y lo prenden muy brillante. Se apaga mandándole 24 bits
+// en cero (0.4 us alto / 0.85 us bajo) con CS en alto para que el SSD1963 los ignore; RD termina en alto.
+static void apagar_led_rgb()
+{
+    digitalWrite(PIN_CS, HIGH);
+    pinMode(PIN_RD, OUTPUT);
+    const uint32_t m = 1u << (PIN_RD - 32);
+    const uint32_t mhz = getCpuFrequencyMhz(), alto = 400 * mhz / 1000, total = 1250 * mhz / 1000;
+    digitalWrite(PIN_RD, LOW);
+    delayMicroseconds(100);   // reset del WS2812
+    portDISABLE_INTERRUPTS();
+    for (int b = 0; b < 24; b++) {
+        uint32_t t = ESP.getCycleCount();
+        REG_WRITE(GPIO_OUT1_W1TS_REG, m);
+        while (ESP.getCycleCount() - t < alto) {}
+        REG_WRITE(GPIO_OUT1_W1TC_REG, m);
+        while (ESP.getCycleCount() - t < total) {}
+    }
+    portENABLE_INTERRUPTS();
+    delayMicroseconds(100);   // el WS2812 toma el color
+    digitalWrite(PIN_RD, HIGH);
 }
 
 // ── Touch ───────────────────────────────────────────────────────────────────
@@ -130,6 +156,7 @@ void setup()
     if (!lcd.init()) Serial.println("ERROR: la pantalla no inicializo");
     lcd.setRotation(PANTALLA_ROTACION);
     lcd.fillScreen(TFT_BLACK);
+    apagar_led_rgb();
 
     if (PRUEBA_TOUCH) {
         lcd.setTextDatum(middle_center);
