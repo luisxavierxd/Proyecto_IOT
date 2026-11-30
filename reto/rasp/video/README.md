@@ -74,7 +74,7 @@ El servicio de video **no escribe en las bases**: solo guarda la foto y publica 
 
 | Quién | Cómo llega al receptor |
 |---|---|
-| Detector | evento `origen=camara` con la detección de mayor confianza; uno por fuga cuando aparece (otro solo si deja de verse 2 s) |
+| Detector | evento `origen=camara` con la detección de mayor confianza; uno por fuga cuando aparece (otro solo si deja de verse 2 s); nunca dos con menos de 3 s entre ellas (`ENTRE_FUGAS_S`) |
 | Botón Marcar fuga de la web | `POST /captura` sin `interno` → evento `origen=manual` |
 | Receptor (TDS o botón de la tablet) | él mismo pide `POST /captura?origen=...&interno=1` solo para la foto |
 

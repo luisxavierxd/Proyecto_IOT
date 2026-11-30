@@ -60,6 +60,8 @@ DETECTOR = os.environ.get("DETECTOR", "modelo")
 CALIDAD_TABLETA = int(os.environ.get("CALIDAD_TABLETA", "50"))   # JPEG para la S3: ~10-15 KB por cuadro
 SIN_FUGA_S = 2.0             # una misma fuga se ve en muchos cuadros: un evento cuando aparece, y otro solo si dejó
                              # de verse este tiempo (antes, un hoyo quieto a cuadro registraba una fuga cada 3 s)
+ENTRE_FUGAS_S = float(os.environ.get("ENTRE_FUGAS_S", "3"))  # y nunca dos fugas con menos de esto entre ellas:
+                             # si la cámara se mueve rápido, el seguimiento pierde el hoyo y lo volvía a contar
 FOTOS = AQUI / "fotos"
 
 
@@ -256,6 +258,7 @@ class Video:
         self.deteccion = True   # el botón Detección de la tablet la apaga
         self.evento: dict | None = None
         self.recientes: list[tuple[float, dict]] = []   # detecciones de los últimos SIN_FUGA_S, para seguir cada fuga
+        self.ultima_fuga = 0.0
         self.proc: subprocess.Popen | None = None
         self._tableta: tuple[int, bytes] = (-1, b"")
         FOTOS.mkdir(exist_ok=True)
@@ -332,7 +335,8 @@ class Video:
             self.recientes = [(t, d) for t, d in self.recientes if ahora - t <= SIN_FUGA_S]
             nuevas = [d for d in detecciones if not any(_misma_fuga(d, r) for _, r in self.recientes)]
             self.recientes += [(ahora, d) for d in detecciones]
-            if nuevas:
+            if nuevas and ahora - self.ultima_fuga >= ENTRE_FUGAS_S:
+                self.ultima_fuga = ahora
                 mejor = max(nuevas, key=lambda d: d["score"])
                 foto = self.guardar_foto("camara")
                 self.evento = {"id": int(time.time() * 1000), "foto": foto, "origen": "camara", **mejor}
