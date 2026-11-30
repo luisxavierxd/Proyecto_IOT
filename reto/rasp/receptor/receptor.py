@@ -52,6 +52,7 @@ TDS_FUGA = 900
 TDS_SALIDA = 850
 # La cámara ve la misma fuga varias veces: dentro de este tramo se cuenta como la misma
 MISMA_FUGA_M = 0.3
+MISMA_FUGA_FILTRO_M = float(os.environ.get("MISMA_FUGA_FILTRO_M", "0.08"))  # demo: los hoyos están cerca
 SQL_FUGAS = Path(__file__).resolve().parent.parent / "mysql" / "init" / "02_fugas.sql"
 
 
@@ -294,18 +295,17 @@ class Receptor:
             return  # evento de antes de arrancar el receptor: no es de esta corrida
         if ev["id"] != self.evento_video:
             self.evento_video = ev["id"]
-            # con el filtro de hoyos (demo) los hoyos están en la misma pared, a la misma distancia: no se juntan
-            # por distancia (el servicio de video ya sigue cada hoyo y anuncia uno por hoyo)
-            self.registrar_fuga(ev.get("origen", "camara"), float(ev.get("score", 0)), ev.get("foto", ""),
-                                juntar_por_distancia=video.get("detector") != "filtro")
+            # con el filtro de hoyos (demo) los hoyos están a pocos cm uno del otro: se juntan solo si están a menos
+            # de MISMA_FUGA_FILTRO_M (con el modelo, de campo, MISMA_FUGA_M)
+            radio = MISMA_FUGA_FILTRO_M if video.get("detector") == "filtro" else MISMA_FUGA_M
+            self.registrar_fuga(ev.get("origen", "camara"), float(ev.get("score", 0)), ev.get("foto", ""), radio)
 
     def registrar_fuga(self, origen: str, confianza: float, foto: str | None = None,
-                       juntar_por_distancia: bool = True) -> None:
+                       radio: float = MISMA_FUGA_M) -> None:
         d = self.distancia
         anterior = self.ultima_por_origen.get(origen)
-        if (juntar_por_distancia and origen == "camara" and d is not None and anterior is not None
-                and abs(d - anterior) < MISMA_FUGA_M):
-            log.info("fuga por cámara a %.2f m: misma que la anterior (a menos de %.1f m), no se registra", d, MISMA_FUGA_M)
+        if origen == "camara" and d is not None and anterior is not None and abs(d - anterior) < radio:
+            log.info("fuga por cámara a %.2f m: misma que la anterior (a menos de %.2f m), no se registra", d, radio)
             return
         if foto is None:
             foto = pedir_foto(origen)
