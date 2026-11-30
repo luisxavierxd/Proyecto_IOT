@@ -8,7 +8,7 @@
 |---|---|
 | Entradas | vista previa de la GoPro (MPEG-TS H.264 432×240 por UDP 8554); `POST /captura` del receptor y del botón Marcar fuga de la web; modelo `../modelos/fugas_edgetpu.tflite` (opcional) |
 | Salidas | HTTP en `:8090`: video MJPEG, último cuadro, estado JSON, fotos; fotos en `fotos/` |
-| Depende de | adaptador TP-Link Archer TX1U Nano con su driver (`instalar_tx1u.sh`); conexión Wi-Fi `gopro` (`conectar_gopro.sh`); ffmpeg; Pillow y numpy; `ai-edge-litert` y `libedgetpu` para el Coral |
+| Depende de | adaptador TP-Link Archer TX1U Nano con su driver (`instalar_tx1u.sh`); conexión Wi-Fi `gopro` (`conectar_gopro.sh`); ffmpeg; Pillow, numpy y OpenCV; `ai-edge-litert` y `libedgetpu` para el Coral |
 
 Corre como el servicio de systemd `ductobot-video` (`video/venv/bin/python video.py`). Log: `journalctl -u ductobot-video -f`.
 
@@ -87,8 +87,24 @@ Fotos: `fotos/AAAAMMDD-HHMMSS-mmm-<origen>.jpg` (ignoradas por git).
 | No existe `../modelos/fugas_edgetpu.tflite` | `sin modelo` (hoy) |
 | Modelo compilado para Edge TPU y Coral conectado (`1a6e:089a`, o `18d1:9302` ya cargado) | `coral` |
 | Modelo sin compilar, o sin Coral / sin `libedgetpu` | `cpu` (más lento) |
+| Modelo compilado para Edge TPU pero el Coral no abre | `sin coral` (video sin detecciones) |
+| `DETECTOR=filtro` | `filtro` |
 
-Variables opcionales del servicio: `GOPRO_IP` (10.5.5.9), `VIDEO_PUERTO` (8090), `MODELO`, `ETIQUETAS`, `UMBRAL` (0.5).
+### Dos detectores: filtro (demo) y modelo (campo)
+
+- **`DETECTOR=filtro`** (`filtro_hoyos.py`): sin entrenamiento. Busca manchas oscuras y redondas sobre una superficie clara (los hoyos de la demo, con la cámara de frente a la pared) y solo las reporta si aparecen en el mismo lugar en 3 de los últimos 5 cuadros. No usa el Coral. Se ajusta con `FILTRO_CONTRASTE` (45), `FILTRO_AREA_MIN` (0.0015), `FILTRO_AREA_MAX` (0.12) y `FILTRO_REDONDEZ` (0.6). Para probarlo sobre fotos: `venv/bin/python filtro_hoyos.py fotos/ /tmp/salida` (deja cada foto con su máscara al lado).
+- **`DETECTOR=modelo`** (el de siempre): YOLOv8 en el Coral, para tubos reales en campo.
+
+Para cambiar de modo en la Pi:
+
+```bash
+sudo systemctl edit ductobot-video      # escribir, debajo de [Service]:  Environment=DETECTOR=filtro
+sudo systemctl restart ductobot-video   # /estado debe decir "detector": "filtro"
+```
+
+Para volver al modelo, borrar esa línea (o poner `DETECTOR=modelo`) y reiniciar.
+
+Variables opcionales del servicio: `GOPRO_IP` (10.5.5.9), `VIDEO_PUERTO` (8090), `DETECTOR` (modelo), `MODELO`, `ETIQUETAS`, `UMBRAL` (0.5).
 
 **Dataset para entrenar el modelo (IA-1):** `./capturar_dataset.sh [nombre]` guarda un cuadro cada 0.5 s en `~/dataset-fugas/` mientras se hacen recorridos en el banco (sin cuadros repetidos). El botón **Detección** de la tablet apaga el detector (`POST /deteccion?on=0`, solo desde la Pi) para que los cuadros no lleven cajas dibujadas.
 

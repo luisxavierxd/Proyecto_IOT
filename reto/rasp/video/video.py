@@ -7,6 +7,7 @@ Basado en el vision.py de las notas originales (y en KonradIT/goprowifihack para
   - hay que mandarle un "keepalive" por UDP cada 2.5 s o deja de transmitir.
 
 Si no hay modelo (../modelos/fugas_edgetpu.tflite) el video funciona igual, solo sin detecciones.
+Con DETECTOR=filtro usa filtro_hoyos.py (hoyos por visión clásica, sin modelo) en lugar del Coral.
 Cuando el detector ve una fuga guarda una foto y la anuncia en /estado ("evento"); el receptor la registra
 en las bases con la distancia de la boya en ese momento.
 
@@ -54,6 +55,8 @@ PRIMER_CUADRO_S = 15.0       # al pedirla, ffmpeg tarda unos segundos en analiza
 MODELO = Path(os.environ.get("MODELO", AQUI.parent / "modelos" / "fugas_edgetpu.tflite"))
 ETIQUETAS = Path(os.environ.get("ETIQUETAS", AQUI.parent / "modelos" / "etiquetas.txt"))
 UMBRAL = float(os.environ.get("UMBRAL", "0.5"))
+# "filtro": hoyos por visión clásica, sin entrenamiento (demo, filtro_hoyos.py); "modelo": YOLO en el Coral (campo)
+DETECTOR = os.environ.get("DETECTOR", "modelo")
 CALIDAD_TABLETA = int(os.environ.get("CALIDAD_TABLETA", "50"))   # JPEG para la S3: ~10-15 KB por cuadro
 ENTRE_EVENTOS_S = 3.0        # una misma fuga se ve en muchos cuadros: un evento cada 3 s como máximo
 FOTOS = AQUI / "fotos"
@@ -451,7 +454,13 @@ def servidor(video: Video) -> ThreadingHTTPServer:
 
 def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s", datefmt="%H:%M:%S")
-    video = Video(Detector())
+    if DETECTOR == "filtro":
+        from filtro_hoyos import FiltroHoyos
+        detector = FiltroHoyos()
+        log.info("detector: filtro de hoyos (sin modelo)")
+    else:
+        detector = Detector()
+    video = Video(detector)
     threading.Thread(target=keepalive, daemon=True).start()
     threading.Thread(target=video.correr, daemon=True).start()
     threading.Thread(target=video.vigilar, daemon=True).start()
