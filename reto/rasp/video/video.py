@@ -58,7 +58,8 @@ UMBRAL = float(os.environ.get("UMBRAL", "0.5"))
 # "filtro": hoyos por visión clásica, sin entrenamiento (demo, filtro_hoyos.py); "modelo": YOLO en el Coral (campo)
 DETECTOR = os.environ.get("DETECTOR", "modelo")
 CALIDAD_TABLETA = int(os.environ.get("CALIDAD_TABLETA", "50"))   # JPEG para la S3: ~10-15 KB por cuadro
-ENTRE_EVENTOS_S = 3.0        # una misma fuga se ve en muchos cuadros: un evento cada 3 s como máximo
+SIN_FUGA_S = 2.0             # una misma fuga se ve en muchos cuadros: un evento cuando aparece, y otro solo si dejó
+                             # de verse este tiempo (antes, un hoyo quieto a cuadro registraba una fuga cada 3 s)
 FOTOS = AQUI / "fotos"
 
 
@@ -233,6 +234,13 @@ def _iou(a, b) -> float:
     return inter / union if union > 0 else 0.0
 
 
+def _misma_fuga(a: dict, b: dict) -> bool:
+    """Misma fuga en otro cuadro: los centros a menos del tamaño de la caja (cajas con x, y de la esquina, w, h)."""
+    dx = (a["x"] + a["w"] / 2) - (b["x"] + b["w"] / 2)
+    dy = (a["y"] + a["h"] / 2) - (b["y"] + b["h"] / 2)
+    return (dx * dx + dy * dy) ** 0.5 < max(a["w"], a["h"], b["w"], b["h"])
+
+
 # ─── Video ───
 class Video:
     def __init__(self, detector: Detector) -> None:
@@ -247,7 +255,7 @@ class Video:
         self.detecciones: list[dict] = []
         self.deteccion = True   # el botón Detección de la tablet la apaga
         self.evento: dict | None = None
-        self.ultimo_evento = 0.0
+        self.recientes: list[tuple[float, dict]] = []   # detecciones de los últimos SIN_FUGA_S, para seguir cada fuga
         self.proc: subprocess.Popen | None = None
         self._tableta: tuple[int, bytes] = (-1, b"")
         FOTOS.mkdir(exist_ok=True)
@@ -319,9 +327,13 @@ class Video:
             n_fps += 1
             if ahora - t_fps >= 1:
                 self.fps, t_fps, n_fps = n_fps / (ahora - t_fps), ahora, 0
-            if detecciones and ahora - self.ultimo_evento >= ENTRE_EVENTOS_S:
-                self.ultimo_evento = ahora
-                mejor = max(detecciones, key=lambda d: d["score"])
+            # una detección es fuga nueva si no hubo ninguna cerca en los últimos SIN_FUGA_S (la cámara se mueve
+            # poco entre cuadros, así que cada fuga se va siguiendo mientras esté a cuadro)
+            self.recientes = [(t, d) for t, d in self.recientes if ahora - t <= SIN_FUGA_S]
+            nuevas = [d for d in detecciones if not any(_misma_fuga(d, r) for _, r in self.recientes)]
+            self.recientes += [(ahora, d) for d in detecciones]
+            if nuevas:
+                mejor = max(nuevas, key=lambda d: d["score"])
                 foto = self.guardar_foto("camara")
                 self.evento = {"id": int(time.time() * 1000), "foto": foto, "origen": "camara", **mejor}
                 log.info("fuga detectada: %s %.0f%% → %s", mejor["clase"], mejor["score"] * 100, foto)
