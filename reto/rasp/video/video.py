@@ -13,7 +13,7 @@ en las bases con la distancia de la boya en ese momento.
 
 HTTP (puerto 8090; el dashboard web lo usa a través de su Caddy en /video/...):
   GET  /stream.mjpg   video en vivo (multipart MJPEG)
-  GET  /snapshot.jpg  último cuadro
+  GET  /snapshot.jpg  último cuadro (stream y snapshot van al doble, 864x480, por ESCALA_WEB)
   GET  /tableta.jpg?n=<cuadro>  el siguiente cuadro después de <cuadro>, chico (calidad 50) para la pantalla de la S3;
                       espera hasta 1 s a que llegue uno nuevo. El número va en el encabezado X-Cuadro
   GET  /estado        {"conectada", "fps", "ancho", "alto", "detector", "deteccion", "detecciones", "fotos", "evento"}
@@ -41,7 +41,7 @@ from io import BytesIO
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
-from PIL import Image, ImageDraw
+from PIL import Image, ImageDraw, ImageFont
 
 log = logging.getLogger("video")
 
@@ -50,6 +50,9 @@ GOPRO_IP = os.environ.get("GOPRO_IP", "10.5.5.9")
 PUERTO_UDP = 8554
 PUERTO_HTTP = int(os.environ.get("VIDEO_PUERTO", "8090"))
 ANCHO, ALTO, FPS = 432, 240, 15
+ESCALA_WEB = int(os.environ.get("ESCALA_WEB", "2"))  # la web recibe el cuadro al doble (864x480) para que la caja
+                             # y su etiqueta se dibujen finas; la S3 se queda en 432x240 (su búfer es de 480x270 máx.)
+COLOR_CAJA = (255, 77, 77)
 SIN_CUADROS_S = 5.0          # sin video este tiempo → se reinicia la transmisión
 PRIMER_CUADRO_S = 15.0       # al pedirla, ffmpeg tarda unos segundos en analizar el stream y esperar un cuadro clave
 MODELO = Path(os.environ.get("MODELO", AQUI.parent / "modelos" / "fugas_edgetpu.tflite"))
@@ -243,6 +246,19 @@ def _misma_fuga(a: dict, b: dict) -> bool:
     return (dx * dx + dy * dy) ** 0.5 < max(a["w"], a["h"], b["w"], b["h"])
 
 
+_fuentes: dict[int, ImageFont.ImageFont] = {}
+
+
+def _fuente(tam: int) -> ImageFont.ImageFont:
+    """Fuente de Pillow (viene incluida, no depende de las del sistema) en ese tamaño."""
+    if tam not in _fuentes:
+        try:
+            _fuentes[tam] = ImageFont.load_default(size=tam)
+        except (TypeError, OSError):   # Pillow viejo o sin FreeType: la fuente de mapa de bits
+            _fuentes[tam] = ImageFont.load_default()
+    return _fuentes[tam]
+
+
 # ─── Video ───
 class Video:
     def __init__(self, detector: Detector) -> None:
@@ -314,10 +330,12 @@ class Video:
                 return  # el vigilante mató ffmpeg, o ffmpeg terminó
             img = Image.frombytes("RGB", (ANCHO, ALTO), datos)
             detecciones = self.detector.detectar(img) if self.deteccion else []
+            web = img.resize((ANCHO * ESCALA_WEB, ALTO * ESCALA_WEB), Image.BICUBIC) if ESCALA_WEB > 1 else img.copy()
             if detecciones:
-                self._dibujar(img, detecciones)
+                self._dibujar(web, detecciones)
+                self._dibujar(img, detecciones)   # el de la S3
             buf = BytesIO()
-            img.save(buf, "JPEG", quality=75)
+            web.save(buf, "JPEG", quality=85)
             with self.cond:
                 self.jpeg, self.cuadro = buf.getvalue(), img
                 self.numero += 1
@@ -344,12 +362,28 @@ class Video:
 
     @staticmethod
     def _dibujar(img: Image.Image, detecciones: list[dict]) -> None:
+        """Caja con borde oscuro por fuera y por dentro (se distingue sobre fondo claro aunque el JPEG emborrone el
+        color) y etiqueta con fondo sólido. Todo se escala con el tamaño del cuadro."""
+        ancho, alto = img.size
+        k = ancho / ANCHO                                  # 1 en la S3, 2 en la web
+        grueso = max(2, round(2 * k))
+        fuente = _fuente(round(11 * k))
         d = ImageDraw.Draw(img)
         for det in detecciones:
-            x0, y0 = det["x"] * ANCHO, det["y"] * ALTO
-            x1, y1 = x0 + det["w"] * ANCHO, y0 + det["h"] * ALTO
-            d.rectangle([x0, y0, x1, y1], outline=(255, 77, 77), width=3)
-            d.text((x0 + 3, max(0, y0 - 12)), f"{det['clase']} {det['score']:.0%}", fill=(255, 77, 77))
+            x0, y0 = round(det["x"] * ancho), round(det["y"] * alto)
+            x1, y1 = round(x0 + det["w"] * ancho), round(y0 + det["h"] * alto)
+            sombra = (20, 20, 20)
+            d.rectangle([x0 - grueso, y0 - grueso, x1 + grueso, y1 + grueso], outline=sombra, width=1)
+            d.rectangle([x0 - grueso + 1, y0 - grueso + 1, x1 + grueso - 1, y1 + grueso - 1], outline=COLOR_CAJA, width=grueso)
+            d.rectangle([x0 + 1, y0 + 1, x1 - 1, y1 - 1], outline=sombra, width=1)
+            texto = f"{det['clase']} {det['score']:.0%}"
+            izq, arr, der, aba = d.textbbox((0, 0), texto, font=fuente)
+            margen = max(2, round(2 * k))
+            tw, th = der - izq + 2 * margen, aba - arr + 2 * margen
+            tx = min(max(0, x0 - grueso), ancho - tw)
+            ty = y0 - grueso - th if y0 - grueso - th >= 0 else y1 + grueso   # arriba de la caja, o abajo si no cabe
+            d.rectangle([tx, ty, tx + tw, ty + th], fill=COLOR_CAJA)
+            d.text((tx + margen - izq, ty + margen - arr), texto, font=fuente, fill=(255, 255, 255))
 
     def vigilar(self) -> None:
         """Si ffmpeg se queda esperando datos que no llegan, lo mata para reiniciar la transmisión."""
