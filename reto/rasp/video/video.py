@@ -133,8 +133,18 @@ class Detector:
                 self.modo = "cpu"
             except (ValueError, RuntimeError) as exc2:
                 log.warning("detector: no se pudo cargar el modelo (%s)", exc2)
+                self.itp = None
                 return
-        self.itp.allocate_tensors()
+        try:
+            self.itp.allocate_tensors()
+        except RuntimeError as exc:
+            # Un modelo compilado para Edge TPU (edgetpu-custom-op) no corre en CPU: sin Coral, el video
+            # sigue sin detecciones en vez de tumbar el servicio.
+            log.warning("detector: el modelo no corre en %s (%s); video sin detecciones",
+                        self.modo, str(exc).splitlines()[0])
+            self.itp = None
+            self.modo = "sin coral" if self.modo == "cpu" else "sin modelo"
+            return
         entrada = self.itp.get_input_details()[0]
         self.indice_entrada = entrada["index"]
         self.tam = (int(entrada["shape"][2]), int(entrada["shape"][1]))
