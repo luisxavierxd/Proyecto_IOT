@@ -23,10 +23,11 @@ import cv2
 import numpy as np
 from PIL import Image
 
-CONTRASTE = float(os.environ.get("FILTRO_CONTRASTE", "45"))       # qué tan más oscuro que el fondo (0-255)
+CONTRASTE = float(os.environ.get("FILTRO_CONTRASTE", "30"))       # qué tan más oscuro que el fondo (0-255)
 AREA_MIN = float(os.environ.get("FILTRO_AREA_MIN", "0.0015"))     # fracción del cuadro (~150 px a 432x240)
 AREA_MAX = float(os.environ.get("FILTRO_AREA_MAX", "0.12"))
-REDONDEZ_MIN = float(os.environ.get("FILTRO_REDONDEZ", "0.6"))    # 1 = círculo perfecto
+REDONDEZ_MIN = float(os.environ.get("FILTRO_REDONDEZ", "0.5"))    # 1 = círculo perfecto (los hoyos de borde roto dan ~0.55)
+RELLENO_MIN = float(os.environ.get("FILTRO_RELLENO", "0.75"))     # área / área de su envolvente convexa
 VENTANA, VISTO_EN = 5, 3
 
 
@@ -59,7 +60,7 @@ class FiltroHoyos:
             perimetro = cv2.arcLength(c, True)
             redondez = 4 * math.pi * area / (perimetro * perimetro) if perimetro else 0
             relleno = area / max(cv2.contourArea(cv2.convexHull(c)), 1)
-            if redondez < REDONDEZ_MIN or relleno < 0.85:
+            if redondez < REDONDEZ_MIN or relleno < RELLENO_MIN:
                 continue
             x, y, w, h = cv2.boundingRect(c)
             dentro = np.zeros_like(mascara)
@@ -69,13 +70,25 @@ class FiltroHoyos:
             score = round(min(1.0, 0.5 * redondez + 0.5 * min(1.0, contraste / 100)), 3)
             res.append({"clase": "hoyo", "score": score,
                         "x": x / ancho, "y": y / alto, "w": w / ancho, "h": h / alto})
-        return res, mascara
+        # la sombra de un hoyo sale como otra mancha pegada a él: de las que están pegadas se queda la más segura
+        unicos: list[dict] = []
+        for d in sorted(res, key=lambda d: -d["score"]):
+            if not any(_pegados(d, u) for u in unicos):
+                unicos.append(d)
+        return unicos, mascara
 
     def detectar(self, img: Image.Image) -> list[dict]:
         actuales, _ = self.candidatos(img)
         self.historial.append(actuales)
         return [d for d in actuales
                 if sum(any(_cerca(d, o) for o in cuadro) for cuadro in self.historial) >= VISTO_EN]
+
+
+def _pegados(a: dict, b: dict) -> bool:
+    """Dos manchas del mismo hoyo (hoyo y su sombra): centros a menos del tamaño de la mayor."""
+    dx = (a["x"] + a["w"] / 2) - (b["x"] + b["w"] / 2)
+    dy = (a["y"] + a["h"] / 2) - (b["y"] + b["h"] / 2)
+    return math.hypot(dx, dy) < max(a["w"], a["h"], b["w"], b["h"]) * 1.5
 
 
 def _cerca(a: dict, b: dict) -> bool:

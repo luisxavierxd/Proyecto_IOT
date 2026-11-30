@@ -92,7 +92,7 @@ Fotos: `fotos/AAAAMMDD-HHMMSS-mmm-<origen>.jpg` (ignoradas por git).
 
 ### Dos detectores: filtro (demo) y modelo (campo)
 
-- **`DETECTOR=filtro`** (`filtro_hoyos.py`): sin entrenamiento. Busca manchas oscuras y redondas sobre una superficie clara (los hoyos de la demo, con la cámara de frente a la pared) y solo las reporta si aparecen en el mismo lugar en 3 de los últimos 5 cuadros. No usa el Coral. Se ajusta con `FILTRO_CONTRASTE` (45), `FILTRO_AREA_MIN` (0.0015), `FILTRO_AREA_MAX` (0.12) y `FILTRO_REDONDEZ` (0.6). Para probarlo sobre fotos: `venv/bin/python filtro_hoyos.py fotos/ /tmp/salida` (deja cada foto con su máscara al lado).
+- **`DETECTOR=filtro`** (`filtro_hoyos.py`): sin entrenamiento. Busca manchas oscuras y redondas sobre una superficie clara (los hoyos de la demo, con la cámara de frente a la pared) y solo las reporta si aparecen en el mismo lugar en 3 de los últimos 5 cuadros. No usa el Coral. Se ajusta con `FILTRO_CONTRASTE` (30), `FILTRO_AREA_MIN` (0.0015), `FILTRO_AREA_MAX` (0.12), `FILTRO_REDONDEZ` (0.5) y `FILTRO_RELLENO` (0.75). Para probarlo sobre fotos: `venv/bin/python filtro_hoyos.py fotos/ /tmp/salida` (deja cada foto con su máscara al lado).
 - **`DETECTOR=modelo`** (el de siempre): YOLOv8 en el Coral, para tubos reales en campo.
 
 Para cambiar de modo en la Pi:
