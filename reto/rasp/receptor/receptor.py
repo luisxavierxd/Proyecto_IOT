@@ -294,12 +294,18 @@ class Receptor:
             return  # evento de antes de arrancar el receptor: no es de esta corrida
         if ev["id"] != self.evento_video:
             self.evento_video = ev["id"]
-            self.registrar_fuga(ev.get("origen", "camara"), float(ev.get("score", 0)), ev.get("foto", ""))
+            # con el filtro de hoyos (demo) los hoyos están en la misma pared, a la misma distancia: no se juntan
+            # por distancia (el servicio de video ya sigue cada hoyo y anuncia uno por hoyo)
+            self.registrar_fuga(ev.get("origen", "camara"), float(ev.get("score", 0)), ev.get("foto", ""),
+                                juntar_por_distancia=video.get("detector") != "filtro")
 
-    def registrar_fuga(self, origen: str, confianza: float, foto: str | None = None) -> None:
+    def registrar_fuga(self, origen: str, confianza: float, foto: str | None = None,
+                       juntar_por_distancia: bool = True) -> None:
         d = self.distancia
         anterior = self.ultima_por_origen.get(origen)
-        if origen == "camara" and d is not None and anterior is not None and abs(d - anterior) < MISMA_FUGA_M:
+        if (juntar_por_distancia and origen == "camara" and d is not None and anterior is not None
+                and abs(d - anterior) < MISMA_FUGA_M):
+            log.info("fuga por cámara a %.2f m: misma que la anterior (a menos de %.1f m), no se registra", d, MISMA_FUGA_M)
             return
         if foto is None:
             foto = pedir_foto(origen)

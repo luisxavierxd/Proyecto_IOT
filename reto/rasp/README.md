@@ -148,7 +148,7 @@ flowchart TB
 | Regla | Valor |
 |---|---|
 | Fuga por TDS | al pasar de **900 ppm** (`TDS_FUGA`); se rearma al bajar de **850 ppm** (`TDS_SALIDA`). Solo si la boya está bien |
-| Fuga por cámara | evento del servicio de video (confianza de 0.5 o más, máximo uno cada 3 s); dentro de **0.3 m** (`MISMA_FUGA_M`) de la anterior por cámara cuenta como la misma |
+| Fuga por cámara | evento del servicio de video (uno por fuga cuando aparece); con el modelo, dentro de **0.3 m** (`MISMA_FUGA_M`) de la anterior por cámara cuenta como la misma. Con `DETECTOR=filtro` (demo) no se junta por distancia |
 | Fuga manual | botón **Marcar fuga** de la tablet (`t=cmd`, `boton=captura`) o de la web (evento del servicio de video) |
 | Eventos viejos | los eventos de video de antes de arrancar el receptor se ignoran |
 | Foto | el receptor pide `POST /captura?interno=1` al servicio de video; sin video, la fuga se registra sin foto |
