@@ -91,6 +91,10 @@ Fotos: `fotos/AAAAMMDD-HHMMSS-mmm-<origen>.jpg` (ignoradas por git).
 | Modelo compilado para Edge TPU pero el Coral no abre | `sin coral` (video sin detecciones) |
 | `DETECTOR=filtro` | `filtro` |
 
+### Una fuga, un registro
+
+Cada fuga se registra una vez. `video.py` la sigue entre cuadros (si se pierde menos de 2 s, es la misma), nunca anuncia dos con menos de 3 s entre ellas (`ENTRE_FUGAS_S`) y, con `movimiento.py`, mide cuánto se mueve la imagen (correlación de fase de OpenCV): las fugas ya registradas se van moviendo en el cuadro igual que la imagen, y un hoyo que aparece donde ya había una fuga registrada (porque el detector la perdió un rato pero la cámara no se movió) no se vuelve a contar. `/estado` también trae `quieta` (la imagen no se ha movido en ~1 s) y `movimiento` (fracción del cuadro por segundo), pensados para un ZUPT de la boya más adelante.
+
 ### Dos detectores: filtro (demo) y modelo (campo)
 
 - **`DETECTOR=filtro`** (`filtro_hoyos.py`): sin entrenamiento. Busca manchas oscuras y redondas sobre una superficie clara (los hoyos de la demo, con la cámara de frente a la pared) y solo las reporta si aparecen en el mismo lugar en 3 de los últimos 5 cuadros. No usa el Coral. Se ajusta con `FILTRO_CONTRASTE` (30), `FILTRO_AREA_MIN` (0.0015), `FILTRO_AREA_MAX` (0.12), `FILTRO_REDONDEZ` (0.5) y `FILTRO_RELLENO` (0.75). Para probarlo sobre fotos: `venv/bin/python filtro_hoyos.py fotos/ /tmp/salida` (deja cada foto con su máscara al lado).

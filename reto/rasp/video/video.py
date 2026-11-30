@@ -29,6 +29,7 @@ from __future__ import annotations
 
 import json
 import logging
+import math
 import os
 import re
 import socket
@@ -63,6 +64,8 @@ DETECTOR = os.environ.get("DETECTOR", "modelo")
 CALIDAD_TABLETA = int(os.environ.get("CALIDAD_TABLETA", "50"))   # JPEG para la S3: ~10-15 KB por cuadro
 SIN_FUGA_S = 2.0             # una misma fuga se ve en muchos cuadros: un evento cuando aparece, y otro solo si dejó
                              # de verse este tiempo (antes, un hoyo quieto a cuadro registraba una fuga cada 3 s)
+OLVIDAR_FUGA_S = 600.0       # una fuga ya registrada se sigue en el cuadro hasta 10 min (luego el error acumulado
+                             # de seguir el movimiento ya es grande)
 ENTRE_FUGAS_S = float(os.environ.get("ENTRE_FUGAS_S", "3"))  # y nunca dos fugas con menos de esto entre ellas:
                              # si la cámara se mueve rápido, el seguimiento pierde el hoyo y lo volvía a contar
 FOTOS = AQUI / "fotos"
@@ -275,7 +278,14 @@ class Video:
         self.deteccion = True   # el botón Detección de la tablet la apaga
         self.evento: dict | None = None
         self.recientes: list[tuple[float, dict]] = []   # detecciones de los últimos SIN_FUGA_S, para seguir cada fuga
-        self.ultima_fuga = 0.0
+        self.ultima_fuga = float("-inf")
+        # movimiento de la cámara (movimiento.py) y dónde quedaron en el cuadro las fugas ya registradas
+        try:
+            from movimiento import Movimiento
+            self.movimiento: "Movimiento | None" = Movimiento()
+        except ImportError:   # sin OpenCV: sin seguimiento por movimiento
+            self.movimiento = None
+        self.fugas_vistas: list[dict] = []   # {"x", "y": centro predicho (fracción del cuadro), "t": cuándo}
         self.proc: subprocess.Popen | None = None
         self._tableta: tuple[int, bytes] = (-1, b"")
         FOTOS.mkdir(exist_ok=True)
@@ -351,6 +361,14 @@ class Video:
             n_fps += 1
             if ahora - t_fps >= 1:
                 self.fps, t_fps, n_fps = n_fps / (ahora - t_fps), ahora, 0
+            if self.movimiento:
+                # las fugas ya registradas se mueven en el cuadro igual que la imagen
+                dx, dy = self.movimiento.actualizar(img, ahora)
+                for f in self.fugas_vistas:
+                    f["x"] += dx
+                    f["y"] += dy
+                self.fugas_vistas = [f for f in self.fugas_vistas if -1 < f["x"] < 2 and -1 < f["y"] < 2
+                                     and ahora - f["t"] < OLVIDAR_FUGA_S]
             # una detección es fuga nueva si no hubo ninguna cerca en los últimos SIN_FUGA_S (la cámara se mueve
             # poco entre cuadros, así que cada fuga se va siguiendo mientras esté a cuadro)
             self.recientes = [(t, d) for t, d in self.recientes if ahora - t <= SIN_FUGA_S]
@@ -359,6 +377,13 @@ class Video:
             if nuevas and ahora - self.ultima_fuga >= ENTRE_FUGAS_S:
                 self.ultima_fuga = ahora
                 mejor = max(nuevas, key=lambda d: d["score"])
+                cx, cy = mejor["x"] + mejor["w"] / 2, mejor["y"] + mejor["h"] / 2
+                radio = max(mejor["w"], mejor["h"], 0.05) * 1.5
+                if any(math.hypot(cx - f["x"], cy - f["y"]) < radio for f in self.fugas_vistas):
+                    # el detector la perdió un momento, pero la cámara no se ha movido: es la misma
+                    log.info("hoyo en (%.2f, %.2f): misma fuga que una ya registrada (la cámara no se movió)", cx, cy)
+                    continue
+                self.fugas_vistas.append({"x": cx, "y": cy, "t": ahora})
                 foto = self.guardar_foto("camara")
                 self.evento = {"id": int(time.time() * 1000), "foto": foto, "origen": "camara", **mejor}
                 log.info("fuga detectada: %s %.0f%% → %s", mejor["clase"], mejor["score"] * 100, foto)
@@ -437,7 +462,10 @@ def servidor(video: Video) -> ThreadingHTTPServer:
                 self._json({"conectada": video.conectada, "fps": round(video.fps, 1) if video.conectada else 0,
                             "ancho": ANCHO, "alto": ALTO, "detector": video.detector.modo, "deteccion": video.deteccion,
                             "detecciones": video.detecciones if video.conectada else [],
-                            "fotos": len(list(FOTOS.glob("*.jpg"))), "evento": video.evento})
+                            "fotos": len(list(FOTOS.glob("*.jpg"))), "evento": video.evento,
+                            # la imagen casi no se ha movido en ~1 s (para un ZUPT de la boya más adelante)
+                            "quieta": bool(video.movimiento and video.conectada and video.movimiento.quieta),
+                            "movimiento": round(video.movimiento.velocidad, 3) if video.movimiento else None})
             elif ruta == "/detecciones":
                 # ligero, para que la web dibuje las cajas encima del video cada ~150 ms
                 self._json({"cuadro": video.numero, "detecciones": video.detecciones if video.conectada else []})
