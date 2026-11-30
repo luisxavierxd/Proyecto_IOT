@@ -225,6 +225,7 @@ class Receptor:
         self.tags = {"corrida": corrida, "equipo": "ductobot"}
         # Fugas
         self.distancia: float | None = None
+        self.boya_ok = False   # la boya está mandando datos (si no, la distancia se queda fija y no sirve)
         self.tds: float | None = None
         self.en_zona_tds = False
         self.fugas = 0
@@ -277,6 +278,7 @@ class Receptor:
 
         if fila["distancia_m"] is not None:
             self.distancia = fila["distancia_m"]
+        self.boya_ok = bool(fila["boya_ok"])
         self.tds = fila["tds_ppm"]
         if fila["boya_ok"] and self.tds is not None:
             if not self.en_zona_tds and self.tds > TDS_FUGA:
@@ -304,7 +306,8 @@ class Receptor:
                        radio: float = MISMA_FUGA_M) -> None:
         d = self.distancia
         anterior = self.ultima_por_origen.get(origen)
-        if origen == "camara" and d is not None and anterior is not None and abs(d - anterior) < radio:
+        # solo con la boya prendida: apagada, la distancia no cambia y todas las fugas caerían "en el mismo lugar"
+        if origen == "camara" and self.boya_ok and d is not None and anterior is not None and abs(d - anterior) < radio:
             log.info("fuga por cámara a %.2f m: misma que la anterior (a menos de %.2f m), no se registra", d, radio)
             return
         if foto is None:
