@@ -20,11 +20,14 @@ import {
 import { cardinal, normDeg, read, tdsLevel, timeAtDistance, TDS_CRIT, TDS_WARN, type PanelCtx } from "./readings";
 import {
   capture,
+  DETECCIONES_POLL_MS,
   detectorLabel,
   ESTADO_POLL_MS,
+  fetchDetecciones,
   fetchEstado,
   SNAPSHOT_URL,
   STREAM_URL,
+  type Detection,
   type VideoEstado,
 } from "./video";
 
@@ -82,6 +85,40 @@ function useSize<T extends HTMLElement>() {
 const RETRY_MS = 2500;
 const TOAST_MS = 4000;
 
+/**
+ * Cajas de detección encima del video, en vectores (nítidas a cualquier tamaño). El SVG usa las mismas
+ * medidas que el cuadro (viewBox ancho×alto) y "meet", igual que el object-fit: contain del <img>,
+ * así que las cajas caen justo sobre la imagen aunque queden franjas a los lados.
+ */
+function VideoCajas({ cajas, ancho, alto }: { cajas: Detection[]; ancho: number; alto: number }) {
+  const letra = alto / 20; // ~12 px de etiqueta en un video de 240 px de alto; escala con el panel
+  return (
+    <svg className="video-cajas" viewBox={`0 0 ${ancho} ${alto}`} preserveAspectRatio="xMidYMid meet" aria-hidden="true">
+      {cajas.map((d, i) => {
+        const x = d.x * ancho;
+        const y = d.y * alto;
+        const w = d.w * ancho;
+        const h = d.h * alto;
+        const texto = `${d.clase} ${Math.round(d.score * 100)}%`;
+        const tw = texto.length * letra * 0.6 + letra * 0.6;
+        const th = letra * 1.35;
+        const ty = y - th - 2 >= 0 ? y - th - 2 : y + h + 2; // arriba de la caja, o abajo si no cabe
+        const tx = Math.min(Math.max(0, x - 1), ancho - tw);
+        return (
+          <g key={i}>
+            <rect className="caja-sombra" x={x} y={y} width={w} height={h} />
+            <rect className="caja" x={x} y={y} width={w} height={h} />
+            <rect className="caja-etiqueta" x={tx} y={ty} width={tw} height={th} rx={letra * 0.2} />
+            <text className="caja-texto" x={tx + letra * 0.3} y={ty + th * 0.74} fontSize={letra}>
+              {texto}
+            </text>
+          </g>
+        );
+      })}
+    </svg>
+  );
+}
+
 export function VideoPanel({ ctx }: { ctx: PanelCtx }) {
   const [estado, setEstado] = useState<VideoEstado | null>(null);
   const [down, setDown] = useState(false); // /estado no responde
@@ -115,6 +152,29 @@ export function VideoPanel({ ctx }: { ctx: PanelCtx }) {
       clearTimeout(h);
     };
   }, []);
+
+  // cajas de detección cada ~150 ms mientras hay video: se dibujan encima del stream (que viene limpio)
+  const [cajas, setCajas] = useState<Detection[]>([]);
+  const conectada = !down && !!estado?.conectada;
+  useEffect(() => {
+    if (!conectada) return; // sin video el overlay ni se dibuja (online es falso)
+    let alive = true;
+    let h: ReturnType<typeof setTimeout>;
+    const tick = async () => {
+      try {
+        const d = await fetchDetecciones();
+        if (alive) setCajas(d);
+      } catch {
+        if (alive) setCajas([]);
+      }
+      if (alive) h = setTimeout(() => void tick(), DETECCIONES_POLL_MS);
+    };
+    void tick();
+    return () => {
+      alive = false;
+      clearTimeout(h);
+    };
+  }, [conectada]);
 
   useEffect(() => {
     if (!toast) return;
@@ -165,6 +225,10 @@ export function VideoPanel({ ctx }: { ctx: PanelCtx }) {
             Reintentando…
           </p>
         </div>
+      )}
+
+      {online && cajas.length > 0 && (
+        <VideoCajas cajas={cajas} ancho={estado?.ancho ?? 432} alto={estado?.alto ?? 240} />
       )}
 
       <div className="video-hud tl">

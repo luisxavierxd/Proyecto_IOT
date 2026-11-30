@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { detectorLabel, parseEstado } from "./video";
+import { detectorLabel, parseDetecciones, parseEstado } from "./video";
 
 describe("estado de la cámara", () => {
   it("lee el JSON de /estado", () => {
@@ -38,5 +38,27 @@ describe("estado de la cámara", () => {
     expect(detectorLabel("cpu")).toBe("CPU");
     expect(detectorLabel("sin modelo")).toBe("Sin modelo");
     expect(detectorLabel("otro")).toBe("otro");
+  });
+});
+
+describe("detecciones para dibujar encima del video", () => {
+  it("valida, recorta a 0..1 y ordena", () => {
+    const d = parseDetecciones([
+      { clase: "hoyo", score: 0.55, x: 0.5, y: 0.5, w: 0.07, h: 0.12 },
+      { clase: "hoyo", score: 0.8, x: -0.1, y: 0.2, w: 0.1, h: 0.1 },
+      null,
+      "x",
+    ]);
+    expect(d.map((x) => x.score)).toEqual([0.8, 0.55]);
+    expect(d[0].x).toBe(0);
+  });
+
+  it("basura → lista vacía", () => {
+    for (const raw of [null, undefined, 3, "x", {}]) expect(parseDetecciones(raw)).toEqual([]);
+  });
+
+  it("etiquetas de los detectores nuevos", () => {
+    expect(detectorLabel("filtro")).toBe("Filtro");
+    expect(detectorLabel("sin coral")).toBe("Sin Coral");
   });
 });

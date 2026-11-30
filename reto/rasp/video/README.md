@@ -64,6 +64,7 @@ La web los usa a través de su Caddy en `/video/...` (solo GET, y POST a `/video
 |---|---|
 | `GET /stream.mjpg` | Video en vivo (multipart MJPEG) |
 | `GET /snapshot.jpg` | Último cuadro (503 si no hay video) |
+| `GET /detecciones` | JSON: `cuadro`, `detecciones` (solo las cajas; la web lo pide cada ~150 ms y las dibuja encima del stream, que viene limpio. La S3 recibe el cuadro con las cajas ya dibujadas y las fotos de fugas se guardan a 864x480 con su caja) |
 | `GET /estado` | JSON: `conectada`, `fps`, `ancho`, `alto`, `detector` (`coral` \| `cpu` \| `sin modelo`), `detecciones`, `fotos`, `evento` |
 | `GET /fotos/<archivo>.jpg` | Una foto guardada |
 | `POST /captura?origen=manual\|tds\|camara` | Guarda el cuadro actual como foto y regresa `{"foto": "<archivo>.jpg"}`. **Sin** `interno=1` (botón de la web) además publica un evento de fuga manual |

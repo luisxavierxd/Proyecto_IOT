@@ -13,7 +13,8 @@ en las bases con la distancia de la boya en ese momento.
 
 HTTP (puerto 8090; el dashboard web lo usa a través de su Caddy en /video/...):
   GET  /stream.mjpg   video en vivo (multipart MJPEG)
-  GET  /snapshot.jpg  último cuadro (stream y snapshot van al doble, 864x480, por ESCALA_WEB)
+  GET  /snapshot.jpg  último cuadro (stream y snapshot van limpios: la web dibuja las cajas con /detecciones)
+  GET  /detecciones   {"cuadro", "detecciones"}: solo las cajas del último cuadro, para pedirlo seguido
   GET  /tableta.jpg?n=<cuadro>  el siguiente cuadro después de <cuadro>, chico (calidad 50) para la pantalla de la S3;
                       espera hasta 1 s a que llegue uno nuevo. El número va en el encabezado X-Cuadro
   GET  /estado        {"conectada", "fps", "ancho", "alto", "detector", "deteccion", "detecciones", "fotos", "evento"}
@@ -50,8 +51,7 @@ GOPRO_IP = os.environ.get("GOPRO_IP", "10.5.5.9")
 PUERTO_UDP = 8554
 PUERTO_HTTP = int(os.environ.get("VIDEO_PUERTO", "8090"))
 ANCHO, ALTO, FPS = 432, 240, 15
-ESCALA_WEB = int(os.environ.get("ESCALA_WEB", "2"))  # la web recibe el cuadro al doble (864x480) para que la caja
-                             # y su etiqueta se dibujen finas; la S3 se queda en 432x240 (su búfer es de 480x270 máx.)
+ESCALA_FOTO = 2              # las fotos de fugas se guardan al doble (864x480) con la caja dibujada fina
 COLOR_CAJA = (255, 77, 77)
 SIN_CUADROS_S = 5.0          # sin video este tiempo → se reinicia la transmisión
 PRIMER_CUADRO_S = 15.0       # al pedirla, ffmpeg tarda unos segundos en analizar el stream y esperar un cuadro clave
@@ -265,7 +265,8 @@ class Video:
         self.detector = detector
         self.cond = threading.Condition()
         self.jpeg: bytes | None = None
-        self.cuadro: Image.Image | None = None
+        self.cuadro: Image.Image | None = None    # para la S3 (con cajas)
+        self.limpio: Image.Image | None = None    # sin cajas (el de self.jpeg)
         self.numero = 0
         self.ultimo_cuadro = 0.0
         self.inicio_intento = 0.0
@@ -330,14 +331,16 @@ class Video:
                 return  # el vigilante mató ffmpeg, o ffmpeg terminó
             img = Image.frombytes("RGB", (ANCHO, ALTO), datos)
             detecciones = self.detector.detectar(img) if self.deteccion else []
-            web = img.resize((ANCHO * ESCALA_WEB, ALTO * ESCALA_WEB), Image.BICUBIC) if ESCALA_WEB > 1 else img.copy()
-            if detecciones:
-                self._dibujar(web, detecciones)
-                self._dibujar(img, detecciones)   # el de la S3
+            # la web recibe el cuadro limpio y dibuja las cajas ella misma (en HD, con /detecciones);
+            # la S3 lo recibe con las cajas ya dibujadas
             buf = BytesIO()
-            web.save(buf, "JPEG", quality=85)
+            img.save(buf, "JPEG", quality=80)
+            tableta = img
+            if detecciones:
+                tableta = img.copy()
+                self._dibujar(tableta, detecciones)
             with self.cond:
-                self.jpeg, self.cuadro = buf.getvalue(), img
+                self.jpeg, self.cuadro, self.limpio = buf.getvalue(), tableta, img
                 self.numero += 1
                 self.detecciones = detecciones
                 self.cond.notify_all()
@@ -393,12 +396,16 @@ class Video:
                 self.proc.kill()
 
     def guardar_foto(self, origen: str) -> str:
+        """Foto del cuadro actual al doble de tamaño, con las cajas de ese cuadro dibujadas (para el reporte)."""
         with self.cond:
-            jpeg = self.jpeg
-        if jpeg is None:
+            img, detecciones = self.limpio, self.detecciones
+        if img is None:
             return ""
+        foto = img.resize((ANCHO * ESCALA_FOTO, ALTO * ESCALA_FOTO), Image.BICUBIC)
+        if detecciones:
+            self._dibujar(foto, detecciones)
         nombre = f"{datetime.now().strftime('%Y%m%d-%H%M%S-%f')[:-3]}-{origen}.jpg"
-        (FOTOS / nombre).write_bytes(jpeg)
+        foto.save(FOTOS / nombre, "JPEG", quality=85)
         return nombre
 
 
@@ -431,6 +438,9 @@ def servidor(video: Video) -> ThreadingHTTPServer:
                             "ancho": ANCHO, "alto": ALTO, "detector": video.detector.modo, "deteccion": video.deteccion,
                             "detecciones": video.detecciones if video.conectada else [],
                             "fotos": len(list(FOTOS.glob("*.jpg"))), "evento": video.evento})
+            elif ruta == "/detecciones":
+                # ligero, para que la web dibuje las cajas encima del video cada ~150 ms
+                self._json({"cuadro": video.numero, "detecciones": video.detecciones if video.conectada else []})
             elif ruta == "/snapshot.jpg":
                 if video.jpeg:
                     self._jpeg(video.jpeg)

@@ -2,6 +2,7 @@
 // InfluxDB y del servicio de video con datos inventados, para probar la interfaz sin hardware:
 //   POST /api/v2/query      responde las mismas consultas Flux que manda la página (queries.ts)
 //   GET  /video/estado      cámara conectada, detector "demo" y una detección cerca de cada fuga
+//   GET  /video/detecciones solo las cajas (la página las dibuja encima del video)
 //   GET  /video/stream.mjpg un SVG animado en lugar del MJPEG de la GoPro
 //   GET  /video/snapshot.jpg, /video/fotos/<f>   SVG con el nombre de la foto
 //   POST /video/captura     «Marcar fuga»: registra una fuga manual en la corrida en vivo
@@ -354,6 +355,15 @@ export function simulador(): Plugin {
               detecciones: det ? [{ clase: "fuga", score: 0.82, x: 0.58, y: 0.5, w: 0.21, h: 0.25 }] : [],
               fotos: viva.numFotos,
             }),
+          );
+        }
+        if (ruta === "/detecciones") {
+          const det = viva.cercaDeFuga();
+          return enviar(
+            res,
+            200,
+            "application/json",
+            JSON.stringify({ cuadro: 0, detecciones: det ? [{ clase: "fuga", score: 0.82, x: 0.58, y: 0.5, w: 0.21, h: 0.25 }] : [] }),
           );
         }
         if (ruta === "/stream.mjpg" || ruta === "/snapshot.jpg")

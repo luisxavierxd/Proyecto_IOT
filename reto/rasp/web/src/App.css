@@ -1141,6 +1141,34 @@ code {
   object-fit: contain;
   display: block;
 }
+.video-cajas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.video-cajas .caja,
+.video-cajas .caja-sombra {
+  fill: none;
+  vector-effect: non-scaling-stroke;
+}
+.video-cajas .caja-sombra {
+  stroke: rgba(0, 0, 0, 0.75);
+  stroke-width: 5px;
+}
+.video-cajas .caja {
+  stroke: #ff4d4d;
+  stroke-width: 2.5px;
+}
+.video-cajas .caja-etiqueta {
+  fill: #ff4d4d;
+}
+.video-cajas .caja-texto {
+  fill: #fff;
+  font-family: system-ui, sans-serif;
+  font-weight: 600;
+}
 .video-off {
   position: absolute;
   inset: 0;
