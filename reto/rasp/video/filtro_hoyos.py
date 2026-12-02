@@ -29,6 +29,16 @@ AREA_MAX = float(os.environ.get("FILTRO_AREA_MAX", "0.12"))
 REDONDEZ_MIN = float(os.environ.get("FILTRO_REDONDEZ", "0.5"))    # 1 = círculo perfecto (los hoyos de borde roto dan ~0.55)
 RELLENO_MIN = float(os.environ.get("FILTRO_RELLENO", "0.75"))     # área / área de su envolvente convexa
 VENTANA, VISTO_EN = 5, 3
+# Luz apagada: si el brillo promedio del cuadro baja de esto (0-255) se buscan manchas claras en vez de oscuras.
+# FILTRO_INVERTIR=1 o 0 lo fija a mano; "auto" lo decide en cada cuadro.
+OSCURO = float(os.environ.get("FILTRO_OSCURO", "60"))
+INVERTIR = os.environ.get("FILTRO_INVERTIR", "auto")
+
+
+def invertido(gris: np.ndarray) -> bool:
+    if INVERTIR in ("0", "1"):
+        return INVERTIR == "1"
+    return float(gris.mean()) < OSCURO
 
 
 class FiltroHoyos:
@@ -44,7 +54,12 @@ class FiltroHoyos:
         gris = cv2.GaussianBlur(gris, (5, 5), 0)
         lado = (min(ancho, alto) // 3) | 1                       # impar, más grande que un hoyo
         fondo = cv2.blur(gris, (lado, lado))
-        oscuridad = cv2.subtract(fondo, gris)                    # 0 donde es igual o más claro que el fondo
+        # Con la luz prendida el hoyo es una mancha oscura sobre la pared clara; con la luz apagada se ve al revés:
+        # fondo negro y la fuga blanca (entra luz por el hoyo). Se decide por el brillo promedio del cuadro.
+        if invertido(gris):
+            oscuridad = cv2.subtract(gris, fondo)                # "oscuridad" = qué tan más claro que el fondo
+        else:
+            oscuridad = cv2.subtract(fondo, gris)                # 0 donde es igual o más claro que el fondo
         mascara = (oscuridad > CONTRASTE).astype(np.uint8) * 255
         nucleo = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (5, 5))
         mascara = cv2.morphologyEx(mascara, cv2.MORPH_OPEN, nucleo)
