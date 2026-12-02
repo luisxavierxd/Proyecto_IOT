@@ -277,11 +277,6 @@ export default function App() {
           página desde el contenedor web (<code>http://&lt;pi&gt;:8088</code>) o desde <code>npm run dev</code>.
         </p>
       )}
-      {runsError && (
-        <p className="error banner" role="alert">
-          No se pudo consultar InfluxDB: {runsError}. Se reintenta cada {RUNS_REFRESH_MS / 1000} s.
-        </p>
-      )}
       {runs && runs.length === 0 && (
         <p className="muted banner-info">
           No hay corridas en <code>{config?.bucket}</code> en los últimos 30 días. Arranca el receptor (
