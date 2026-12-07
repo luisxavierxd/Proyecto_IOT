@@ -33,45 +33,40 @@ En [`presentaciones/`](presentaciones/), en PDF (se ven directo en GitHub). En e
 | **Presentación final** (15 láminas) | [PDF](presentaciones/ductobot_presentacion_final.pdf) | Entrega final de la materia: problema, sistema, detección de fugas, rúbrica, lecciones y equipo |
 | Expo Ingenierías (10 láminas) | [PDF](presentaciones/ductobot_expo_ingenierias.pdf) | Para los jueces de Expo Ingenierías, 2 de diciembre de 2026 |
 | Respaldo técnico (15 láminas) | [PDF](presentaciones/ductobot_respaldo_tecnico.pdf) | Detalle técnico por si hay preguntas: hardware, protocolos, bases, detectores, energía y rúbrica |
+| Presentación intermedia | [PDF](<presentaciones/Presentación Intermedia-1.pdf>) | Avance del 21 de octubre de 2026 (Grupo 501) |
+| Propuestas de proyectos | [PDF](<presentaciones/Propuestas de proyectos.pdf>) | Las ideas iniciales del Equipo 3, antes de elegir Ductobot |
 
-## Video de la demo
+## Video
 
-<!-- Pegar aquí el enlace al video (YouTube, Drive con acceso de lectura, etc.). Un video pesa mucho para el repo: mejor un enlace.
-[![Video de la demo](fotos/demo_portada.jpg)](https://enlace-al-video)
--->
+[![La boya entrando al banco de tubería](fotos/banco_boya_entrando_portada.jpg)](fotos/banco_boya_entrando_2026-11-23.mp4)
+
+La boya con la GoPro entrando al banco de tubería, 23 de noviembre de 2026 (clic para ver el video, 7 s).
 
 ## Fotos
 
-Los archivos van en [`fotos/`](fotos/). Cada foto se agrega a la tabla de su sección con una línea que diga qué se ve.
+Todas en [`fotos/`](fotos/), en orden de fecha dentro de cada sección.
 
-### El sistema
+### Construcción
 
-<!-- Ejemplo (quitar el comentario al agregar las fotos):
 | | |
 |---|---|
-| ![Boya en el banco](fotos/boya_banco.jpg) | **Boya** dentro del banco de tubería, con la GoPro en su holder y la sonda TDS. |
-| ![Tablet](fotos/tablet_estado.jpg) | **Tablet** ESP32-S3 en la pantalla Estado: brújula, distancia, TDS y estado de la Pi. |
-| ![Handheld](fotos/handheld.jpg) | **Handheld**: Raspberry Pi 5, Coral, tablet y batería. |
--->
+| ![Electrónica de la boya en protoboard](fotos/boya_protoboard_2026-10-21.jpg) | **Boya, primera versión** (21 oct): ESP32 con la IMU y la brújula en protoboard, alimentada por dos celdas 18650 con su interruptor. |
+| ![Tablet y Raspberry Pi en la mesa](fotos/tablet_y_pi_2026-10-21.jpg) | **Tablet y Raspberry Pi** (21 oct): la pantalla de 5" ya muestra el video de la GoPro; arriba, la Pi 5 con su adaptador Wi-Fi y los bucks de 5 V. Esta versión todavía tenía los botones Luz y Detener. |
+| ![Banco de tubería con sus soportes](fotos/banco_tuberia_2026-11-02.jpg) | **Banco de pruebas** (2 nov): el tubo, sus tapas y los soportes impresos en 3D con abrazaderas. |
+| ![Caja de la tablet con el logo de Ductobot](fotos/tablet_caja_2026-11-30.jpg) | **Caja de la tablet** (30 nov): la pantalla montada en la caja con el logo del manual de marca. |
 
 ### Software
 
-<!-- Ejemplo (quitar el comentario al agregar las fotos):
 | | |
 |---|---|
-| ![Dashboard web](fotos/web_dashboard.png) | **Dashboard web**: video con las detecciones, tubería con las fugas por metro y perfil de TDS. |
-| ![Reporte](fotos/web_reporte.png) | **Reporte** de una corrida, listo para imprimir a PDF. |
-| ![Grafana](fotos/grafana.png) | **Grafana** sobre InfluxDB y MySQL. |
--->
+| ![Dashboard web en modo demo](fotos/web_demo_pages.jpg) | **Dashboard web**, [demo en GitHub Pages](https://luisxavierxd.github.io/Proyecto_IOT/): video con la detección, fugas con su foto y su metro, tubería con el TDS por tramo, brújula y alertas. |
 
-### Expo Ingenierías
+### Expo Ingenierías, 2 de diciembre de 2026
 
-<!-- Ejemplo (quitar el comentario al agregar las fotos):
 | | |
 |---|---|
-| ![Stand](fotos/expo_stand.jpg) | El stand de Ductobot en Expo Ingenierías. |
-| ![Demo](fotos/expo_demo.jpg) | Demo frente a los jueces: la cámara detecta los hoyos del banco y cada fuga queda registrada con su metro. |
--->
+| ![El equipo en el stand de Ductobot](fotos/expo_equipo_stand_2026-12-02.jpg) | **El equipo en el stand**, con el banco de tubería y la caja de la tablet. |
+| ![Equipos en el escenario de Expo Ingenierías](fotos/expo_escenario_2026-12-02.jpg) | **En el escenario** de Expo Ingenierías 2026. |
 
 ### Esquemáticos
 
@@ -86,5 +81,5 @@ Ya están en el repo, junto al firmware de cada ESP32:
 
 - **Nombres:** minúsculas, sin espacios ni acentos, con prefijo de sección: `boya_...`, `tablet_...`, `web_...`, `expo_...`.
 - **Tamaño:** fotos en JPG de 1600 px de ancho como máximo (~300 KB cada una); presentaciones en PDF de menos de 20 MB. GitHub no muestra archivos de más de 100 MB y el repo se vuelve lento de clonar.
-- **Privacidad:** el repo va a ser **público**. Antes de subir una foto, revisar que no salgan personas que no dieron permiso, matrículas, contraseñas (por ejemplo en una pantalla o una nota) ni datos de la red de la escuela. A las fotos del celular quitarles la ubicación GPS (en Windows: clic derecho → Propiedades → Detalles → «Quitar propiedades e información personal»).
-- **Video:** no subirlo al repo; poner el enlace en [Video de la demo](#video-de-la-demo).
+- **Privacidad:** el repo es **público**. Antes de subir una foto, revisar que no salgan personas que no dieron permiso, matrículas, contraseñas (por ejemplo en una pantalla o una nota) ni datos de la red de la escuela. A las fotos del celular quitarles la ubicación GPS (en Windows: clic derecho → Propiedades → Detalles → «Quitar propiedades e información personal»).
+- **Video:** clips cortos (menos de 10 MB) pueden ir en `fotos/` con una portada en JPG, como el del banco; uno largo, mejor como enlace (YouTube o Drive).
