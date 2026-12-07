@@ -8,6 +8,7 @@ Material de la entrega final del reto **Ductobot** para la materia **TC1004B** y
 | Materia | TC1004B |
 | Evento | Expo Ingenierías, 2 de diciembre de 2026 |
 | Documentación técnica | [`../README.md`](../README.md) (sistema completo), [`../ROADMAP.md`](../ROADMAP.md) (plan y rúbrica), [`../docs/MANUAL_OPERADOR.md`](../docs/MANUAL_OPERADOR.md) |
+| Demo del dashboard | https://luisxavierxd.github.io/Proyecto_IOT/ (datos simulados, siempre disponible) |
 | Dashboard público | https://ductobot.dev (solo lectura; responde cuando la Pi está prendida) |
 
 <!-- Equipo: agregar aquí la tabla de integrantes (nombre y matrícula, si se quiere publicar) y el nombre del profesor. -->

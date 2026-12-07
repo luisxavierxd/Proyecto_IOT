@@ -17,10 +17,12 @@ interface SiteConfig {
   grafanaUrl: string;
   /** true en la versión pública (Cloudflare): solo lectura y sin Grafana. Lo decide Caddy. */
   readOnly: boolean;
+  /** true en la demo (npm run demo y GitHub Pages): datos simulados, sin Grafana. */
+  demo: boolean;
 }
 
 /** Si no hay config.json (p. ej. vite preview), se intenta con los valores de .env.example. */
-const FALLBACK: SiteConfig = { org: "ductobot", bucket: "ductobot", grafanaUrl: "", readOnly: false };
+const FALLBACK: SiteConfig = { org: "ductobot", bucket: "ductobot", grafanaUrl: "", readOnly: false, demo: false };
 const RUN_KEY = "ductobot.corrida";
 const RUNS_REFRESH_MS = 10_000;
 /** Valor del selector que sigue siempre a la corrida más reciente. */
@@ -77,6 +79,7 @@ export default function App() {
           bucket: c.bucket || FALLBACK.bucket,
           grafanaUrl: c.grafanaUrl ?? "",
           readOnly: c.readOnly === true,
+          demo: c.demo === true,
         }),
       )
       .catch((e) => {
@@ -185,7 +188,7 @@ export default function App() {
     setTimeout(() => URL.revokeObjectURL(url), 60_000);
   };
 
-  const grafana = config && !readOnly
+  const grafana = config && !readOnly && !config.demo
     ? grafanaLink(
         grafanaBase(config.grafanaUrl, location),
         session.t0 || wallNow - 15 * 60_000,
@@ -213,6 +216,11 @@ export default function App() {
           </div>
         </div>
         <div className="top-actions">
+          {config?.demo && (
+            <span className="pill pill-warn" title="Datos inventados en el navegador: no hay una Pi ni una boya conectadas">
+              DEMO · datos simulados
+            </span>
+          )}
           {run && (
             <span
               className={`leak-kpi ${leaks.length ? "has" : ""} ${freshLeak ? "fresh" : ""}`}

@@ -4,7 +4,7 @@
 
 El logo oficial en `public/ducto-bot-icon.png` se usa en la cabecera y como favicon.
 
-**Estado (versión final):** funcional. Paneles, tableros editables, cajas de detección dibujadas encima del video, reporte por corrida (PDF y CSV), versión móvil, versión pública de solo lectura en ductobot.dev, modo demo sin la Pi, imagen Docker y tests listos. Copiado y adaptado del `web/` de TelemetryStack (datos) y del dashboard de ELYOS_ADC (tema y tableros).
+**Estado (versión final):** funcional. Paneles, tableros editables, cajas de detección dibujadas encima del video, reporte por corrida (PDF y CSV), versión móvil, versión pública de solo lectura en ductobot.dev, modo demo sin la Pi (también publicado en GitHub Pages), imagen Docker y tests listos. Copiado y adaptado del `web/` de TelemetryStack (datos) y del dashboard de ELYOS_ADC (tema y tableros).
 
 | | |
 |---|---|
@@ -150,9 +150,13 @@ npm run build      # dist/
 | Fugas | por TDS con las reglas de `receptor.py` (> 900, se rearma < 850); por «cámara» a 3.2 m y 11.5 m de cada 15 m; **Marcar fuga** agrega una manual |
 | Raspberry Pi (1 Hz) | todo en verde, temperatura del CPU entre ~46 y ~58 °C |
 | Video | un SVG animado (interior de un tubo) en lugar del MJPEG; detecciones cerca de las fugas de cámara; las fotos son un SVG con el nombre del archivo |
-| Eventos | un botón cada 45 s (el simulador todavía lo llama `luz`, el botón que tenía la tablet antes de la versión final) |
+| Eventos | botón **Detección** de la tablet (ON/OFF) cada 45 s |
 
 Reiniciar `npm run demo` (o editar `demo/simulador.ts`) empieza una corrida nueva. Para abrirlo desde un celular en la misma red: `npm run demo -- --host`.
+
+**Demo en GitHub Pages:** https://luisxavierxd.github.io/Proyecto_IOT/. Es el mismo modo demo, pero como sitio estático: `npm run build:pages` compila en `dist-pages/` la página y `demo/sw.ts` como `sw.js`, un *service worker* que contesta dentro del navegador `config.json`, `api/v2/query` y `video/*` (también las imágenes del video y de las fotos) con `demo/simulador.ts`. La página espera a que el worker la controle antes de arrancar (`src/demoPages.ts`), y `config.json` dice `demo: true`: aparece la etiqueta **DEMO · datos simulados** y se oculta «Abrir en Grafana». La corrida en vivo empieza al inicio del bloque de 5 minutos. El workflow [`.github/workflows/pages.yml`](../../../.github/workflows/pages.yml) corre los tests y la publica en cada push a `main` que cambie `reto/rasp/web/`.
+
+Probarla en la laptop: `npm run build:pages` y `npx vite preview --mode pages`.
 
 **Desde la laptop, contra la Pi** (con Tailscale prendido): en `reto/rasp/.env` de la laptop poner `INFLUX_URL=http://pi5-iot:8087`, `VIDEO_URL=http://pi5-iot:8090`, `INFLUX_ORG` y un token (de preferencia de solo lectura). El `.env` de la laptop tampoco se sube.
 

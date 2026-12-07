@@ -9,6 +9,7 @@ import { simulador } from "./demo/simulador.ts";
 // de la Pi (GET, y POST solo en /video/captura) y sirve /config.json.
 // Lee el .env del stack indicado por ENV_DIR (por defecto "..", o sea reto/rasp/.env).
 // Con --mode demo (npm run demo) no hay proxy: demo/simulador.ts inventa los datos y el video.
+// Con --mode pages (npm run build:pages) sale la misma demo como sitio estático para GitHub Pages.
 export default defineConfig(({ mode }) => {
   const demo = mode === "demo";
   const env = loadEnv(mode, resolve(import.meta.dirname, process.env.ENV_DIR || ".."), "");
@@ -35,9 +36,21 @@ export default defineConfig(({ mode }) => {
     },
   };
 
+  // --mode pages (npm run build:pages): demo estática para GitHub Pages; demo/sw.ts sale como sw.js
+  const pages = mode === "pages";
+
   return {
     base: "./",
     plugins: [react(), demo ? simulador() : config],
+    build: pages
+      ? {
+          outDir: "dist-pages",
+          rollupOptions: {
+            input: { index: resolve(import.meta.dirname, "index.html"), sw: resolve(import.meta.dirname, "demo/sw.ts") },
+            output: { entryFileNames: (c) => (c.name === "sw" ? "sw.js" : "assets/[name]-[hash].js") },
+          },
+        }
+      : undefined,
     server: {
       proxy: demo ? undefined : {
         "/api/v2/query": {

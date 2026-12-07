@@ -20,8 +20,8 @@ const TDS_FUGA = 900;
 const TDS_SALIDA = 850;
 /** Metros (de cada vuelta de 15 m) donde «la cámara» ve una fuga. */
 const FUGAS_CAMARA = [3.2, 11.5];
-/** Cada cuánto alguien presiona el botón de la luz en la tablet. */
-const LUZ_MS = 45_000;
+/** Cada cuánto alguien presiona el botón Detección (ON/OFF) de la tablet. */
+const DETECCION_MS = 45_000;
 
 type Valor = number | string | null;
 type Fila = Record<string, Valor> & { _time: number };
@@ -62,8 +62,8 @@ export class Corrida {
   private tds = 350;
   private enZona = false;
   private camaraVista = new Set<string>();
-  private luz = 0;
-  private tLuz: number;
+  private deteccion = 1;
+  private tDeteccion: number;
   private fotos = 0;
 
   constructor(inicio: number, fin = Infinity) {
@@ -73,7 +73,7 @@ export class Corrida {
     this.rnd = azar(inicio % 2 ** 31);
     this.tTel = inicio;
     this.tPi = inicio;
-    this.tLuz = inicio + LUZ_MS / 3;
+    this.tDeteccion = inicio + DETECCION_MS / 3;
   }
 
   /** Genera todo lo que falte hasta `ahora`. */
@@ -134,10 +134,10 @@ export class Corrida {
         this.fuga(t, "camara", r2(0.6 + rnd() * 0.35));
       }
     }
-    if (t >= this.tLuz) {
-      this.luz ^= 1;
-      this.tablas.eventos.push({ _time: t, boton: "luz", activo: this.luz });
-      this.tLuz += LUZ_MS;
+    if (t >= this.tDeteccion) {
+      this.deteccion ^= 1;
+      this.tablas.eventos.push({ _time: t, boton: "deteccion", activo: this.deteccion });
+      this.tDeteccion += DETECCION_MS;
     }
   }
 
@@ -288,7 +288,73 @@ function svgFoto(nombre: string): string {
 </svg>`;
 }
 
-// ─── Plugin ───
+// ─── Respuestas (las usan el plugin de Vite y el service worker de la demo en GitHub Pages) ───
+
+export interface Respuesta {
+  status: number;
+  tipo: string;
+  cuerpo: string;
+}
+
+const resp = (status: number, tipo: string, cuerpo: string): Respuesta => ({ status, tipo, cuerpo });
+
+/** Detección de ejemplo cerca de cada fuga de «cámara». */
+const DETECCION = { clase: "fuga", score: 0.82, x: 0.58, y: 0.5, w: 0.21, h: 0.25 };
+
+/**
+ * Todo el «backend» de la demo: InfluxDB, servicio de video y config.json con datos inventados.
+ * `inicioViva` es cuándo arranca la corrida en vivo (por defecto 20 s antes de crearla, para que ya
+ * haya datos); la vieja duró 4 min y terminó 1 h antes de que arrancara la viva.
+ */
+export class Demo {
+  readonly corridas: Corrida[];
+  private viva: Corrida;
+
+  constructor(ahora = Date.now(), inicioViva = ahora - 20_000) {
+    const vieja = new Corrida(inicioViva - 3_600_000 - 240_000, inicioViva - 3_600_000);
+    this.viva = new Corrida(inicioViva);
+    this.corridas = [vieja, this.viva];
+  }
+
+  /** `ruta` sin el prefijo del sitio: "/config.json", "/api/v2/query", "/video/estado"… */
+  atender(metodo: string, ruta: string, cuerpo: string, ahora = Date.now()): Respuesta {
+    if (ruta === "/config.json")
+      return resp(200, "application/json", JSON.stringify({ org: "ductobot", bucket: "ductobot", grafanaUrl: "", demo: true }));
+
+    if (ruta === "/api/v2/query") {
+      if (metodo !== "POST") return resp(403, "text/plain", "Solo POST /api/v2/query");
+      try {
+        const { query } = JSON.parse(cuerpo) as { query: string };
+        return resp(200, "text/csv", csvAnotado(responder(query, this.corridas, ahora)));
+      } catch (e) {
+        return resp(400, "application/json", JSON.stringify({ message: String(e) }));
+      }
+    }
+
+    if (!ruta.startsWith("/video/")) return resp(404, "text/plain", "no existe");
+    const v = ruta.slice("/video".length);
+    const viva = this.viva;
+    viva.avanzar(ahora);
+    if (metodo === "POST" && v === "/captura") {
+      const foto = viva.fuga(ahora, "manual", 1);
+      return resp(200, "application/json", JSON.stringify({ foto }));
+    }
+    if (metodo !== "GET" && metodo !== "HEAD") return resp(403, "text/plain", "Video: solo GET");
+    const dets = viva.cercaDeFuga() ? [DETECCION] : [];
+    if (v === "/estado")
+      return resp(
+        200,
+        "application/json",
+        JSON.stringify({ conectada: true, fps: 15, ancho: 432, alto: 240, detector: "demo", detecciones: dets, fotos: viva.numFotos }),
+      );
+    if (v === "/detecciones") return resp(200, "application/json", JSON.stringify({ cuadro: 0, detecciones: dets }));
+    if (v === "/stream.mjpg" || v === "/snapshot.jpg") return resp(200, "image/svg+xml", SVG_VIDEO);
+    if (v.startsWith("/fotos/")) return resp(200, "image/svg+xml", svgFoto(decodeURIComponent(v.slice(7))));
+    return resp(404, "text/plain", "no existe");
+  }
+}
+
+// ─── Plugin de Vite (npm run demo) ───
 
 function leerCuerpo(req: IncomingMessage): Promise<string> {
   return new Promise((ok, mal) => {
@@ -299,78 +365,23 @@ function leerCuerpo(req: IncomingMessage): Promise<string> {
   });
 }
 
-function enviar(res: ServerResponse, status: number, tipo: string, cuerpo: string) {
-  res.statusCode = status;
-  res.setHeader("Content-Type", tipo);
-  res.setHeader("Cache-Control", "no-store");
-  res.end(cuerpo);
-}
-
 export function simulador(): Plugin {
-  const ahora = Date.now();
-  // la corrida vieja terminó hace 1 h y duró 4 min; la nueva arranca 20 s antes para que ya haya datos
-  const vieja = new Corrida(ahora - 3_600_000 - 240_000, ahora - 3_600_000);
-  const viva = new Corrida(ahora - 20_000);
-  const corridas = [vieja, viva];
+  const demo = new Demo();
+  const rutas = ["/config.json", "/api/v2/query", "/video/"];
 
   return {
     name: "ductobot-demo",
     configureServer(server) {
       server.config.logger.info("\n  Modo demo: datos simulados, sin InfluxDB ni la Pi.\n");
-
-      server.middlewares.use("/config.json", (_req, res) =>
-        enviar(res, 200, "application/json", JSON.stringify({ org: "ductobot", bucket: "ductobot", grafanaUrl: "" })),
-      );
-
-      server.middlewares.use("/api/v2/query", async (req, res) => {
-        if (req.method !== "POST") return enviar(res, 403, "text/plain", "Solo POST /api/v2/query");
-        try {
-          const { query } = JSON.parse(await leerCuerpo(req)) as { query: string };
-          enviar(res, 200, "text/csv", csvAnotado(responder(query, corridas, Date.now())));
-        } catch (e) {
-          enviar(res, 400, "application/json", JSON.stringify({ message: String(e) }));
-        }
-      });
-
-      server.middlewares.use("/video", async (req, res) => {
+      server.middlewares.use(async (req: IncomingMessage, res: ServerResponse, next: () => void) => {
         const ruta = (req.url ?? "/").split("?")[0];
-        viva.avanzar(Date.now());
-        if (req.method === "POST" && ruta === "/captura") {
-          const foto = viva.fuga(Date.now(), "manual", 1);
-          return enviar(res, 200, "application/json", JSON.stringify({ foto }));
-        }
-        if (req.method !== "GET" && req.method !== "HEAD") return enviar(res, 403, "text/plain", "Video: solo GET");
-        if (ruta === "/estado") {
-          const det = viva.cercaDeFuga();
-          return enviar(
-            res,
-            200,
-            "application/json",
-            JSON.stringify({
-              conectada: true,
-              fps: 15,
-              ancho: 432,
-              alto: 240,
-              detector: "demo",
-              detecciones: det ? [{ clase: "fuga", score: 0.82, x: 0.58, y: 0.5, w: 0.21, h: 0.25 }] : [],
-              fotos: viva.numFotos,
-            }),
-          );
-        }
-        if (ruta === "/detecciones") {
-          const det = viva.cercaDeFuga();
-          return enviar(
-            res,
-            200,
-            "application/json",
-            JSON.stringify({ cuadro: 0, detecciones: det ? [{ clase: "fuga", score: 0.82, x: 0.58, y: 0.5, w: 0.21, h: 0.25 }] : [] }),
-          );
-        }
-        if (ruta === "/stream.mjpg" || ruta === "/snapshot.jpg")
-          return enviar(res, 200, "image/svg+xml", SVG_VIDEO);
-        if (ruta.startsWith("/fotos/"))
-          return enviar(res, 200, "image/svg+xml", svgFoto(decodeURIComponent(ruta.slice(7))));
-        enviar(res, 404, "text/plain", "no existe");
+        if (!rutas.some((r) => ruta === r || (r.endsWith("/") && ruta.startsWith(r)))) return next();
+        const cuerpo = req.method === "POST" ? await leerCuerpo(req) : "";
+        const r = demo.atender(req.method ?? "GET", ruta, cuerpo);
+        res.statusCode = r.status;
+        res.setHeader("Content-Type", r.tipo);
+        res.setHeader("Cache-Control", "no-store");
+        res.end(r.cuerpo);
       });
     },
   };

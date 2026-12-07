@@ -1,0 +1,52 @@
+# Demo del dashboard de Ductobot en GitHub Pages: la misma página de reto/rasp/web con datos simulados
+# dentro del navegador (service worker demo/sw.ts), sin la Pi. Se publica en
+# https://luisxavierxd.github.io/Proyecto_IOT/ cada vez que cambia la web en main.
+name: Demo del dashboard en Pages
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "reto/rasp/web/**"
+      - ".github/workflows/pages.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: reto/rasp/web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: reto/rasp/web/package-lock.json
+      - run: npm ci
+      - run: npm test
+      - run: npm run build:pages
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: reto/rasp/web/dist-pages
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

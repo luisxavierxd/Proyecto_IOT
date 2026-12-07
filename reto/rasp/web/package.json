@@ -8,6 +8,7 @@
     "dev": "vite",
     "demo": "vite --mode demo",
     "build": "tsc -b && vite build",
+    "build:pages": "tsc -b && vite build --mode pages",
     "lint": "oxlint",
     "preview": "vite preview",
     "test": "vitest run"

@@ -2,6 +2,8 @@
 
 **Propósito:** inspección de tuberías con una **boya** que flota dentro del tubo. Mientras avanza mide **rumbo**, **distancia recorrida** y **TDS** (qué tan sucia está el agua), su GoPro manda video a la Raspberry Pi, y todo se ve en una **tablet táctil** que el operador tiene en la superficie y en un **dashboard web** desde cualquier laptop o celular del equipo. Cada **fuga** queda registrada con el metro de tubería donde se encontró.
 
+**Demo del dashboard:** https://luisxavierxd.github.io/Proyecto_IOT/, la misma página web con datos simulados en el navegador; funciona aunque la Pi esté apagada.
+
 **Entrega de la materia (TC1004B):** [`entrega/`](entrega/README.md): fotos, presentaciones y video de la demo de Expo Ingenierías.
 
 **Plan y tareas:** [`ROADMAP.md`](ROADMAP.md) (gates, Gantt e issues hacia Expo Ingenierías, 2 de diciembre de 2026) · [Project](https://github.com/users/luisxavierxd/projects/5) · [Manual del operador](docs/MANUAL_OPERADOR.md) · [Pruebas de banco](docs/pruebas/README.md)

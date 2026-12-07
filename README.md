@@ -10,6 +10,7 @@ Inspección de tuberías con una **boya** que flota dentro del tubo midiendo rum
 - **Fotos, presentaciones y video de la entrega:** [`reto/entrega/`](reto/entrega/README.md)
 - **Plan, gates y rúbrica:** [`reto/ROADMAP.md`](reto/ROADMAP.md)
 - **Manual del operador:** [`reto/docs/MANUAL_OPERADOR.md`](reto/docs/MANUAL_OPERADOR.md)
+- **Demo del dashboard, siempre disponible:** https://luisxavierxd.github.io/Proyecto_IOT/ (datos simulados en el navegador, sin la Pi)
 - **Dashboard público (solo lectura):** https://ductobot.dev, responde cuando la Pi está prendida
 
 ## Carpetas
