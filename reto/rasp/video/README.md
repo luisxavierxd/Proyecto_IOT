@@ -2,7 +2,7 @@
 
 **Propósito:** recibir la vista previa en vivo de la GoPro HERO4, pasarla por el detector de fugas (Coral) y servirla como video para el navegador. Guarda una foto de cada fuga y avisa al receptor para que la registre con la distancia de la boya.
 
-**Estado:** el video funciona en la web. El detector está listo pero **no hay modelo** todavía (ver [`../modelos/README.md`](../modelos/README.md)): sin él, el video sigue igual y las fugas se registran por TDS o a mano.
+**Estado (versión final):** el video funciona en la web y en la pantalla de la tablet. Hay dos detectores de fugas: el **filtro de hoyos** (`DETECTOR=filtro`, OpenCV, el de la demo de la Expo) y el **YOLOv8 en el Coral** (`DETECTOR=modelo`, para tubos reales; ver [`../modelos/README.md`](../modelos/README.md)). Sin detector, el video sigue igual y las fugas se registran por TDS o a mano.
 
 | | |
 |---|---|
@@ -16,7 +16,7 @@ Corre como el servicio de systemd `ductobot-video` (`video/venv/bin/python video
 
 La GoPro va al frente de la boya, dentro del tubo, y hace su propia red Wi-Fi. La Pi se conecta a ella con un **adaptador Wi-Fi USB** (la Wi-Fi integrada se queda con el internet), le pide a la cámara su "vista previa" (el mismo video chiquito que ve la app del celular) y la cámara empieza a mandarlo por la red. Hay que recordarle cada 2.5 s que alguien sigue viendo (un *keepalive*), o deja de mandar.
 
-`ffmpeg` convierte ese video en imágenes sueltas (15 por segundo). Cada imagen pasa por el detector (si hay modelo), se le dibujan los recuadros de las fugas y se convierte a JPEG. El navegador recibe una cadena de JPEG seguidos (MJPEG), que se ve como video.
+`ffmpeg` convierte ese video en imágenes sueltas (15 por segundo). Cada imagen pasa por el detector (el filtro de hoyos o el modelo del Coral) y se convierte a JPEG. El navegador recibe una cadena de JPEG seguidos (MJPEG), que se ve como video, y dibuja encima los recuadros de las fugas; a la tablet le llegan los cuadros con los recuadros ya dibujados.
 
 ## Cómo funciona
 
@@ -46,7 +46,7 @@ sequenceDiagram
 flowchart LR
     gp["GoPro HERO4<br/>Wi-Fi ductobot-gopro"] -- "UDP 8554<br/>MPEG-TS" --> ff["ffmpeg<br/>escala y 15 fps"]
     ff -- "RGB crudo" --> lazo["Video._leer"]
-    lazo --> det["Detector<br/>Coral, CPU o sin modelo"]
+    lazo --> det["Detector<br/>filtro de hoyos, Coral, CPU o ninguno"]
     det --> lazo
     lazo --> jpg["último JPEG"]
     jpg --> mjpg["/stream.mjpg"]
@@ -65,7 +65,9 @@ La web los usa a través de su Caddy en `/video/...` (solo GET, y POST a `/video
 | `GET /stream.mjpg` | Video en vivo (multipart MJPEG) |
 | `GET /snapshot.jpg` | Último cuadro (503 si no hay video) |
 | `GET /detecciones` | JSON: `cuadro`, `detecciones` (solo las cajas; la web lo pide cada ~150 ms y las dibuja encima del stream, que viene limpio. La S3 recibe el cuadro con las cajas ya dibujadas y las fotos de fugas se guardan a 864x480 con su caja) |
-| `GET /estado` | JSON: `conectada`, `fps`, `ancho`, `alto`, `detector` (`coral` \| `cpu` \| `sin modelo`), `detecciones`, `fotos`, `evento` |
+| `GET /estado` | JSON: `conectada`, `fps`, `ancho`, `alto`, `detector` (`filtro` \| `coral` \| `cpu` \| `sin coral` \| `sin modelo`), `deteccion` (prendido/apagado), `detecciones`, `fotos`, `evento`, `quieta`, `movimiento` |
+| `GET /tableta.jpg?n=<cuadro>` | Cuadro para la pantalla de la tablet, con las cajas dibujadas (el receptor lo pide y lo manda por el CH343) |
+| `POST /deteccion?on=1\|0` | Prende o apaga el detector (botón Detección de la tablet; solo desde la Pi) |
 | `GET /fotos/<archivo>.jpg` | Una foto guardada |
 | `POST /captura?origen=manual\|tds\|camara` | Guarda el cuadro actual como foto y regresa `{"foto": "<archivo>.jpg"}`. **Sin** `interno=1` (botón de la web) además publica un evento de fuga manual |
 
@@ -85,7 +87,7 @@ Fotos: `fotos/AAAAMMDD-HHMMSS-mmm-<origen>.jpg` (ignoradas por git).
 
 | Situación | `detector` en `/estado` |
 |---|---|
-| No existe `../modelos/fugas_edgetpu.tflite` | `sin modelo` (hoy) |
+| No existe `../modelos/fugas_edgetpu.tflite` | `sin modelo` |
 | Modelo compilado para Edge TPU y Coral conectado (`1a6e:089a`, o `18d1:9302` ya cargado) | `coral` |
 | Modelo sin compilar, o sin Coral / sin `libedgetpu` | `cpu` (más lento) |
 | Modelo compilado para Edge TPU pero el Coral no abre | `sin coral` (video sin detecciones) |
@@ -97,7 +99,7 @@ Cada fuga se registra una vez. `video.py` la sigue entre cuadros (si se pierde m
 
 ### Dos detectores: filtro (demo) y modelo (campo)
 
-- **`DETECTOR=filtro`** (`filtro_hoyos.py`): sin entrenamiento. Busca manchas oscuras y redondas sobre una superficie clara (los hoyos de la demo, con la cámara de frente a la pared) y solo las reporta si aparecen en el mismo lugar en 3 de los últimos 5 cuadros. No usa el Coral. Se ajusta con `FILTRO_CONTRASTE` (30), `FILTRO_AREA_MIN` (0.0015), `FILTRO_AREA_MAX` (0.12), `FILTRO_REDONDEZ` (0.5) y `FILTRO_RELLENO` (0.75). Para probarlo sobre fotos: `venv/bin/python filtro_hoyos.py fotos/ /tmp/salida` (deja cada foto con su máscara al lado).
+- **`DETECTOR=filtro`** (`filtro_hoyos.py`): sin entrenamiento. Busca manchas oscuras y redondas sobre una superficie clara (los hoyos de la demo, con la cámara de frente a la pared) y solo las reporta si aparecen en el mismo lugar en 3 de los últimos 5 cuadros. Con la luz apagada (brillo promedio del cuadro abajo de `FILTRO_OSCURO`, 60) se invierte y busca la fuga **clara sobre fondo negro**; `FILTRO_INVERTIR=1` o `0` lo fija a mano (por defecto `auto`). No usa el Coral. Se ajusta con `FILTRO_CONTRASTE` (30), `FILTRO_AREA_MIN` (0.0015), `FILTRO_AREA_MAX` (0.12), `FILTRO_REDONDEZ` (0.5) y `FILTRO_RELLENO` (0.75). Es el que se usó en la Expo. Para probarlo sobre fotos: `venv/bin/python filtro_hoyos.py fotos/ /tmp/salida` (deja cada foto con su máscara al lado).
 - **`DETECTOR=modelo`** (el de siempre): YOLOv8 en el Coral, para tubos reales en campo.
 
 Para cambiar de modo en la Pi:

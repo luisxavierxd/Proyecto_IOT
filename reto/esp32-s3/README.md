@@ -2,7 +2,7 @@
 
 **Propósito:** pantalla táctil de 5" que el operador tiene en la superficie, con el dashboard del sistema: sensores de la boya, estado de la Raspberry Pi, fugas y botones. Además es el **puente** entre la boya y la Pi: recibe la telemetría de la boya por ESP-NOW y se la reenvía a la Pi por USB.
 
-**Estado:** funciona en hardware. Pantalla, touch, las dos pantallas (Estado y Video), el enlace con la Pi y los botones listos. Recibe a la boya real por **ESP-NOW** (sus sensores todavía van simulados dentro de la boya y la pantalla lo avisa con "(sensores simulados)"); la ventana de video todavía no muestra video real.
+**Estado (versión final):** funciona en hardware, en placa soldada. Pantalla, touch, las dos pantallas (Estado y Video), el enlace con la Pi y los botones listos. Recibe a la boya real por **ESP-NOW** con sus sensores reales (si la boya simula alguno, la pantalla lo avisa con "(sensores simulados)") y muestra el video de la GoPro que le manda la Pi.
 
 | | |
 |---|---|
@@ -19,7 +19,7 @@ Es como una tablet hecha a mano: una placa ESP32-S3 conectada a una pantalla de 
 - **LovyanGFX** sabe "hablar" con el chip de la pantalla (SSD1963) y con el chip del touch (XPT2046).
 - **LVGL** dibuja la interfaz encima: pestañas, tarjetas, la brújula, la gráfica de TDS y los botones. Es como un "Android de juguete" para microcontroladores.
 - Todos los números que se ven salen de una sola estructura, `estado` (`include/estado.h`). Quien quiera mostrar un dato nuevo, lo agrega ahí.
-- Por el mismo cable USB que se usa para programarla (el del **CH343**), la S3 manda la telemetría a la Pi como texto JSON, una línea cada 500 ms, y recibe de la Pi su estado cada segundo. Se puede ver con cualquier monitor serial.
+- Por el mismo cable USB que se usa para programarla (el del **CH343**), la S3 manda la telemetría a la Pi como texto JSON, una línea cada 500 ms, y recibe de la Pi su estado cada segundo y, en la pantalla Video, los cuadros de la GoPro en JPEG. Se puede ver con cualquier monitor serial a 2 Mbaud.
 
 El touch es **resistivo**: funciona por presión, no por contacto como un celular. Se usa con la **uña o un stylus**. Quitar la película de fábrica de la pantalla.
 
@@ -32,7 +32,7 @@ El touch es **resistivo**: funciona por presión, no por contacto como un celula
 | Puerto USB que **no** se usa | El nativo (USB-OTG). Tumbó la laptop con Windows dos veces (pantallazo azul `0xEF`). Nunca conectarlo a la laptop |
 | Pantalla | Módulo 5" **SSD1963**, 800×480, bus paralelo 8080 de 16 bits (RGB565) |
 | Touch | **XPT2046** resistivo, por SPI, leído por presión (sin IRQ) |
-| Alimentación | LiPo 3S → buck 5 V 3 A → riel de la protoboard |
+| Alimentación | LiPo 3S → buck 5 V 3 A → riel de 5 V de la placa soldada (la Pi va en su propio buck) |
 
 ## Conexiones
 
@@ -222,7 +222,8 @@ Ojo con DB8 y DB9: van a GPIO **8** y **3**, no en orden. Si están al revés, l
 | `src/fuentes/` | Open Sans (la letra del manual de marca) convertida para LVGL en 14, 18, 24, 32 y 48 px, con los íconos `LV_SYMBOL_*` incluidos. Son archivos generados: ver [Colores y letra](#colores-y-letra) |
 | `src/logo_ductobot.c` | Logo oficial (35×40, RGB565 + transparencia) para el encabezado |
 | `src/enlace_pi.cpp` | Protocolo JSON con la Pi |
-| `src/enlace_boya.cpp` | ESP-NOW: recibe los paquetes de la boya, calcula RSSI y pérdidas, le manda los comandos (luz) |
+| `src/enlace_boya.cpp` | ESP-NOW: recibe los paquetes de la boya, calcula RSSI y pérdidas, le manda los comandos (latido, reiniciar distancia) |
+| `src/video.cpp` | Recibe los cuadros JPEG de la Pi, los decodifica y los pinta en la ventana de 480×270 |
 | `src/simulacion.cpp` | Boya falsa dentro de la S3 (ciclo de 60 s), solo con `USAR_SIMULACION 1` para probar sin boya |
 | `referencia_espidf/` | Primera versión en ESP-IDF y **todo lo que se aprendió del hardware** |
 
@@ -236,7 +237,7 @@ flowchart TB
     sim["simulacion.cpp<br/>cada 250 ms"]
     boya_rx["enlace_boya.cpp<br/>ESP-NOW, canal 1"]
     boya["ESP32 de la boya"]
-    enl["enlace_pi.cpp<br/>JSON por Serial a 115200"]
+    enl["enlace_pi.cpp<br/>JSON por Serial a 2 Mbaud"]
     est[("estado.h<br/>EstadoSistema estado")]
     pi["Raspberry Pi<br/>receptor.py"]
 
@@ -248,7 +249,7 @@ flowchart TB
     main --> enl
     main -- "si no USAR_SIMULACION" --> boya_rx
     boya -- "PaqueteBoya cada 500 ms" --> boya_rx
-    boya_rx -- "comando luz" --> boya
+    boya_rx -- "latido y reiniciar distancia" --> boya
     boya_rx -- "datos de la boya" --> est
     sim -- "boya falsa" --> est
     enl -- "estado de la Pi" --> est
@@ -287,12 +288,14 @@ La espera del ID existe porque, si todo prende a la vez, la S3 arranca antes de 
 
 ## Protocolo con la Pi
 
-Una línea de JSON por mensaje, a **115200** baudios, por el CH343 (`Serial` = UART0). Los mensajes de diagnóstico (`Serial.println` normales) no empiezan con `{` y la Pi solo los muestra en su log.
+Una línea de JSON por mensaje, a **2 Mbaud** (`BAUDIOS_PI` en `include/estado.h`; tan rápido por el video), por el CH343 (`Serial` = UART0). Los mensajes de diagnóstico (`Serial.println` normales) no empiezan con `{` y la Pi solo los muestra en su log.
 
 | Dirección | Tipo | Cada | Ejemplo |
 |---|---|---|---|
 | S3 → Pi | `tel` telemetría | 500 ms | `{"t":"tel","seq":123,"boya":1,"dist":12.34,"vel":0.31,"rumbo":245.0,"tds":350,"alarma":0,"rssi":-62,"perd":0.3,"sim":3}` |
 | S3 → Pi | `cmd` botón | al tocar | `{"t":"cmd","boton":"captura","activo":0}` |
+| S3 → Pi | `vid` cuadro dibujado | por cuadro, con la pantalla Video abierta | `{"t":"vid","ok":57}` |
+| Pi → S3 | cuadro de video (binario) | cuando la S3 confirma el anterior | `0x01 "V"` + largo uint32 little endian + JPEG |
 | Pi → S3 | `pi` estado y heartbeat | 1 s | `{"t":"pi","gopro":1,"coral":1,"inet":1,"tailscale":1,"fps":14.5,"temp":55.2,"det":0,"fugas":2,"fuga_m":7.3}` |
 
 | Campo | Mensaje | Significado |
@@ -326,7 +329,7 @@ El **encabezado** se ve siempre: logo y nombre DUCTO-BOT, pestañas **ESTADO** /
 
 ### Colores y letra
 
-Siguen el manual de marca (está en `notes/`, fuera del repo): azul `#0092D4` para rellenos (pestaña activa, línea del encabezado, botón Luz), celeste `#99DDF8` para lo que se destaca sobre fondo oscuro (aguja, FPS, gráfica de TDS) y blanco para el texto; el fondo es el azul muy oscuro del tema "Pits" de la web. Verde, ámbar y rojo se quedan porque significan algo (TDS, enlaces, alarmas). Todo está en los `#define C_...` de `src/ui.cpp`.
+Siguen el manual de marca (está en `notes/`, fuera del repo): azul `#0092D4` para rellenos (pestaña activa, línea del encabezado, botones), celeste `#99DDF8` para lo que se destaca sobre fondo oscuro (aguja, FPS, gráfica de TDS) y blanco para el texto; el fondo es el azul muy oscuro del tema "Pits" de la web. Verde, ámbar y rojo se quedan porque significan algo (TDS, enlaces, alarmas). Todo está en los `#define C_...` de `src/ui.cpp`.
 
 La letra es **Open Sans** (SemiBold en 14 y 18 px, Bold en 24, 32 y 48). LVGL no lee archivos de fuente, por eso se convierten a `.c` con [lv_font_conv](https://github.com/lvgl/lv_font_conv) (la herramienta oficial de LVGL). Solo hace falta repetirlo para agregar un tamaño o letras; el comando exacto de cada una está en la línea `Opts:` al inicio de su archivo. La de 48 px solo tiene dígitos, punto y guion, para no gastar flash.
 
@@ -344,7 +347,7 @@ La letra es **Open Sans** (SemiBold en 14 y 18 px, Bold en 24, 32 y 48). LVGL no
 ```bash
 cd reto/esp32-s3
 pio run -t upload --upload-port COMxx     # Windows (ver el COM en el Administrador de dispositivos)
-pio device monitor -p COMxx               # logs a 115200
+pio device monitor -p COMxx               # logs a 2 Mbaud (monitor_speed de platformio.ini)
 ```
 
 **Desde la Pi** (la S3 conectada a la Pi por el CH343), lo normal en el laboratorio:

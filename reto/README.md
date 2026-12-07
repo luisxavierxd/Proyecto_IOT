@@ -2,15 +2,17 @@
 
 **Propósito:** inspección de tuberías con una **boya** que flota dentro del tubo. Mientras avanza mide **rumbo**, **distancia recorrida** y **TDS** (qué tan sucia está el agua), su GoPro manda video a la Raspberry Pi, y todo se ve en una **tablet táctil** que el operador tiene en la superficie y en un **dashboard web** desde cualquier laptop o celular del equipo. Cada **fuga** queda registrada con el metro de tubería donde se encontró.
 
-**Plan y tareas:** [`ROADMAP.md`](ROADMAP.md) (gates, Gantt e issues hacia Expo Ingenierías, 2 de diciembre de 2026) · [Project](https://github.com/users/luisxavierxd/projects/5)
+**Entrega de la materia (TC1004B):** [`entrega/`](entrega/README.md): fotos, presentaciones y video de la demo de Expo Ingenierías.
 
-**Estado:** la tablet (ESP32-S3), la Raspberry Pi (bases de datos, Grafana, web, video de la GoPro) y el registro de fugas funcionan. El ESP32 de la boya (`esp32/`) manda a la tablet por ESP-NOW las lecturas **reales** de la IMU (MPU6050), la brújula (QMC5883L) y la sonda TDS; si un sensor falta, ese valor se simula y el paquete lo marca. El dashboard también está publicado en solo lectura en https://ductobot.dev. El detector de fugas por cámara corre en el Coral con un YOLOv8 entrenado con un dataset público de drenajes; falta validarlo dentro del tubo del banco (IA-4).
+**Plan y tareas:** [`ROADMAP.md`](ROADMAP.md) (gates, Gantt e issues hacia Expo Ingenierías, 2 de diciembre de 2026) · [Project](https://github.com/users/luisxavierxd/projects/5) · [Manual del operador](docs/MANUAL_OPERADOR.md) · [Pruebas de banco](docs/pruebas/README.md)
+
+**Estado (versión final, presentada en Expo Ingenierías el 2 de diciembre de 2026):** el sistema completo funciona de punta a punta. El ESP32 de la boya (`esp32/`) manda a la tablet por ESP-NOW las lecturas **reales** de la IMU (MPU6050), la brújula (QMC5883L) y la sonda TDS; si un sensor falta, ese valor se simula y el paquete lo marca. La tablet (ESP32-S3) muestra los datos y el video de la GoPro, y la Raspberry Pi guarda todo en InfluxDB y MySQL, registra las fugas con su metro y foto, y publica Grafana y el dashboard web: para el equipo por Tailscale y, en solo lectura, para cualquiera en **https://ductobot.dev**. Las fugas por cámara tienen dos detectores: para la demo, un **filtro de visión (OpenCV)** que encuentra los hoyos del banco sin entrenamiento (`DETECTOR=filtro`, el que se usó en la Expo), y para tubos reales, un **YOLOv8** entrenado con un dataset público de drenajes que corre en el Coral (`DETECTOR=modelo`).
 
 | | |
 |---|---|
 | Entradas | sensores de la boya (IMU, brújula y TDS); video de la GoPro HERO4 por Wi-Fi; toques en la pantalla de la tablet y en la web |
-| Salidas | pantalla de la tablet; InfluxDB y MySQL en la Pi; Grafana y dashboard web por HTTPS en la tailnet; fotos de cada fuga |
-| Depende de | Raspberry Pi 5 con Docker y Tailscale; ESP32-S3 N16R8 + módulo SSD1963 de 5"; batería LiPo 3S con buck de 5 V; GoPro HERO4 Silver; Coral USB |
+| Salidas | pantalla de la tablet; LED de enlace de la boya; InfluxDB y MySQL en la Pi; Grafana y dashboard web por HTTPS en la tailnet; dashboard público de solo lectura en ductobot.dev; fotos de cada fuga; reporte PDF/CSV por corrida |
+| Depende de | Raspberry Pi 5 con Docker, Tailscale y Cloudflare Tunnel; ESP32-S3 N16R8 + módulo SSD1963 de 5"; ESP32 DevKit en la boya; batería LiPo 3S con buck de 5 V; GoPro HERO4 Silver; Coral USB |
 
 ## En palabras simples
 
@@ -18,7 +20,7 @@ Ductobot tiene tres partes que se pasan los datos en cadena (solo hay **dos ESP3
 
 1. **La boya** es el vehículo: flota dentro del tubo con sus sensores y la **GoPro HERO4** al frente. Lleva una brújula (magnetómetro) y un acelerómetro para saber hacia dónde va, qué tan rápido y cuánto ha avanzado, y un sensor de **TDS** que mide los sólidos disueltos en el agua (si sube mucho, probablemente hay una fuga o entra tierra). Su ESP32 lee los sensores y los manda por radio (ESP-NOW) directo a la tablet; la GoPro manda su video por su propia Wi-Fi a la Pi. Va con batería (sin medidor de carga).
 2. **La tablet** es una ESP32-S3 con una pantalla táctil de 5" que el operador tiene en la superficie, junto con la Pi. Muestra los datos de la boya y el estado de la Pi, y tiene botones (por ejemplo **Marcar fuga**). Se conecta a la Pi con un cable USB y le pasa todo lo que recibe.
-3. **La Raspberry Pi 5** es el "servidor": guarda los datos en dos bases (InfluxDB y MySQL), recibe el video de la GoPro, lo pasa por un detector en el Coral y publica dos páginas: **Grafana** y un **dashboard web propio**. Por **Tailscale** (una red privada tipo VPN) cualquier compañero las abre desde su laptop o celular, esté donde esté.
+3. **La Raspberry Pi 5** es el "servidor": guarda los datos en dos bases (InfluxDB y MySQL), recibe el video de la GoPro, lo pasa por el detector de fugas y publica dos páginas: **Grafana** y un **dashboard web propio**. Por **Tailscale** (una red privada tipo VPN) cualquier compañero las abre desde su laptop o celular, esté donde esté; y por un **túnel de Cloudflare** el dashboard sale en internet en **https://ductobot.dev**, en una versión de solo lectura para jueces y visitantes.
 
 Si al arrancar no contesta la IMU o la sonda TDS, el ESP32 de la boya se inventa ese valor (avanza a ~0.3 m/s y pasa por una zona de agua sucia entre 6 y 9 m de cada 15 m) y lo marca como simulado. Con los sensores conectados, todo es real.
 
@@ -49,17 +51,20 @@ flowchart LR
             web["Web con Caddy :8088"]
         end
         tss["tailscale serve<br/>HTTPS :443 y :8443"]
+        cfd["cloudflared<br/>túnel de Cloudflare"]
     end
     nav["Navegadores del equipo<br/>laptops y celulares en la tailnet"]
+    pub["Jueces y visitantes<br/>https://ductobot.dev, solo lectura"]
 
     mag --> espboya
     acc --> espboya
     tdss --> espboya
     espboya -- "ESP-NOW, canal 1<br/>cada 500 ms" --> s3
-    s3 -. "comandos: luz" .-> espboya
+    s3 -. "latido y reiniciar distancia" .-> espboya
     s3 -- "bus paralelo 16 bits" --> lcd
     lcd -- "touch por SPI" --> s3
-    s3 -- "USB del CH343<br/>JSON por línea, 115200" --> rx
+    s3 -- "USB del CH343<br/>JSON por línea, 2 Mbaud" --> rx
+    vid -- "cuadros JPEG para la tablet" --> rx
     rx -- "estado de la Pi cada 1 s" --> s3
     rx --> influx
     rx --> mysql
@@ -74,14 +79,16 @@ flowchart LR
     web --> tss
     graf --> tss
     tss -- "Tailscale" --> nav
+    web --> cfd
+    cfd -- "internet" --> pub
 ```
 
-## Qué es real y qué es simulado hoy
+## Qué es real y qué es simulado en la versión final
 
-| Parte | Hoy | Dónde |
+| Parte | Versión final | Dónde |
 |---|---|---|
-| Rumbo, velocidad, distancia | Real: MPU6050 + QMC5883L, rumbo compensado por inclinación. La distancia integra la aceleración y todavía no está validada (FW-2, PRU-3) | `esp32/src/sensores.cpp` |
-| TDS | Real (sonda en GPIO34), sin compensación de temperatura: se asume 25 °C. Falta calibrar (PRU-1) | `esp32/src/sensores.cpp` |
+| Rumbo, velocidad, distancia | Real: MPU6050 + QMC5883L, rumbo compensado por inclinación. La distancia integra la aceleración y deja de sumar con la boya quieta; tiene error acumulado y no quedó validada contra la cinta métrica (FW-2, PRU-3) | `esp32/src/sensores.cpp` |
+| TDS | Real (sonda en GPIO34), sin compensación de temperatura: se asume 25 °C. Sin calibración contra un medidor comercial (PRU-1) | `esp32/src/sensores.cpp` |
 | Enlace con la boya por ESP-NOW (RSSI, pérdidas, "boya sin señal") | Real | `esp32/`, `esp32-s3/src/enlace_boya.cpp` |
 | ESP32 de la boya | Real (DevKit con CP210x) | `esp32/` |
 | Medidor de batería | No hay | — |
@@ -91,7 +98,11 @@ flowchart LR
 | InfluxDB, MySQL, Grafana, Adminer, web | Real | `rasp/docker-compose.yml` |
 | Video de la GoPro en la web | Real (se reconecta sola si la cámara se reinicia) | `rasp/video/video.py` |
 | Video en la pantalla de la tablet | Real: JPEG por el CH343 a 2 Mbaud | `esp32-s3/src/video.cpp`, `rasp/video/` |
-| Detector de fugas por cámara | Real: YOLOv8 de 15 clases (dataset público de drenajes) en el Coral, ~15 fps. Falta validarlo dentro del tubo (IA-4) | `rasp/modelos/`, `rasp/video/video.py` |
+| Detector de fugas por cámara (demo) | Real: filtro de OpenCV que busca hoyos redondos (oscuros sobre fondo claro, o claros sobre fondo oscuro con la luz apagada), sin entrenamiento. Es el que se usó en la Expo | `rasp/video/filtro_hoyos.py` |
+| Detector de fugas por cámara (campo) | Real: YOLOv8 de 15 clases (dataset público de drenajes) en el Coral, ~15 fps. No reconoce los hoyos del banco (dominio distinto), por eso la demo usa el filtro (IA-4) | `rasp/modelos/`, `rasp/video/video.py` |
+| Una fuga = un registro | Real: el video sigue cada fuga entre cuadros y mide cuánto se mueve la cámara para no volver a contarla | `rasp/video/video.py`, `rasp/video/movimiento.py` |
+| Dashboard público | Real: https://ductobot.dev por un túnel de Cloudflare, solo lectura | `rasp/web/Caddyfile` |
+| Reporte por corrida | Real: PDF imprimible y CSV desde la web | `rasp/web/src/report.ts` |
 | Fugas por TDS y por botón Marcar fuga | Real | `rasp/receptor/receptor.py` |
 | Botones Detección y Nueva corrida | Real: Detección prende/apaga el detector; Nueva corrida reinicia la distancia y abre una corrida nueva. Todos quedan en la tabla `eventos` | `esp32-s3/src/ui.cpp`, `rasp/receptor/receptor.py` |
 | Luz de la cámara | Luz de buceo con su propio interruptor (no la controla el sistema) | — |
@@ -130,7 +141,7 @@ Hay tres orígenes. Todas terminan igual: el receptor guarda la fuga en las dos 
 
 | Origen | Cuándo |
 |---|---|
-| `camara` | el detector ve una fuga con confianza de 0.5 o más (máximo un evento cada 3 s; dentro de 0.3 m cuenta como la misma) |
+| `camara` | el detector ve una fuga nueva (con el modelo, confianza de 0.5 o más). Un evento por fuga cuando aparece, nunca dos con menos de 3 s; el receptor junta las que caen a menos de 0.3 m de la anterior (8 cm con el filtro de la demo) |
 | `tds` | el TDS pasa de **900 ppm**; la siguiente se cuenta hasta que baje de 850 y vuelva a subir |
 | `manual` | botón **Marcar fuga** de la tablet o de la web |
 
@@ -172,9 +183,11 @@ sequenceDiagram
 | [`esp32-s3/referencia_espidf/`](esp32-s3/referencia_espidf/README.md) | la misma S3 | Primera versión en ESP-IDF y los hallazgos del hardware | Solo referencia |
 | [`rasp/`](rasp/README.md) | Raspberry Pi 5 (Ubuntu 24.04) | Receptor, InfluxDB, MySQL, Grafana, web, video, flasheo de la S3 | Instalado en `pi5-iot` |
 | [`rasp/web/`](rasp/web/README.md) | (corre en la Pi, en Docker) | Dashboard web propio | Funciona |
-| [`rasp/video/`](rasp/video/README.md) | (corre en la Pi) | Video de la GoPro, detector, fotos | Funciona (sin modelo) |
-| [`rasp/modelos/`](rasp/modelos/README.md) | — | Dónde va el modelo del detector | Sin modelo |
-| [`esp32/`](esp32/README.md) | ESP32 de la boya | Leer sensores y mandarlos por ESP-NOW a la tablet | Enlace y sensores reales |
+| [`rasp/video/`](rasp/video/README.md) | (corre en la Pi) | Video de la GoPro, detectores de fugas (filtro y modelo), fotos | Funciona |
+| [`rasp/modelos/`](rasp/modelos/README.md) | — | Modelo YOLOv8 del detector para el Coral | Entrenado; se activa copiándolo |
+| [`esp32/`](esp32/README.md) | ESP32 de la boya | Leer sensores y mandarlos por ESP-NOW a la tablet | Funciona, sensores reales |
+| [`docs/`](docs/MANUAL_OPERADOR.md) | — | Manual del operador y hojas de las pruebas de banco | — |
+| [`entrega/`](entrega/README.md) | — | Fotos, presentaciones y video para la entrega de la materia | — |
 
 ## Arranque rápido
 
@@ -201,7 +214,13 @@ La primera vez que arranca pide **calibrar el touch** (tocar la punta de 4 flech
 
 ## Direcciones
 
-Por HTTPS, para toda la tailnet (lo publica `rasp/publicar_tailscale.sh`; no es público en internet):
+En internet, sin login y en **solo lectura** (túnel de Cloudflare en la Pi; sin Grafana, sin fotos a pedido ni Marcar fuga). Solo funciona mientras la Pi está prendida:
+
+| Qué | Dirección |
+|---|---|
+| **Dashboard público** | **https://ductobot.dev** |
+
+Por HTTPS, para toda la tailnet, versión completa (lo publica `rasp/publicar_tailscale.sh`):
 
 | Qué | Dirección |
 |---|---|
@@ -272,6 +291,8 @@ En las pruebas, la Pi también se alimentó de la misma LiPo. Un solo buck de 5 
 | La web dice **Sin conexión** | Que el contenedor `ductobot-web` y `ductobot-influx` estén arriba: `docker compose ps` en `rasp/` |
 | La web abre pero sin datos nuevos | El receptor no recibe nada: `journalctl -u ductobot-receptor -f` |
 | No abre `https://pi5-iot...` | Tailscale prendido en tu laptop/celular y en la misma tailnet; `sudo tailscale serve status` en la Pi |
+| ductobot.dev da error 530 / 1033 | La Pi está apagada o el túnel no se registró tras reiniciarla: `sudo systemctl restart cloudflared` en la Pi |
+| ductobot.dev no abre en la red de la escuela | La red lo bloquea por nombre de dominio; abrirlo con datos móviles |
 | "Cámara sin señal" en la web | Ver [`rasp/video/README.md`](rasp/video/README.md#problemas-comunes) |
 | `ssh` por Tailscale pide abrir el navegador | Es el modo *check* de Tailscale SSH; ver [`rasp/README.md`](rasp/README.md#problemas-comunes) |
 | Pantalla blanca, barras o líneas en la tablet | Ver [`esp32-s3/README.md`](esp32-s3/README.md#problemas-comunes) |
@@ -280,7 +301,9 @@ En las pruebas, la Pi también se alimentó de la misma LiPo. Un solo buck de 5 
 
 - **Telemetría:** los datos que manda la boya mientras recorre el tubo (rumbo, distancia, TDS…).
 - **TDS (Total Dissolved Solids):** sólidos disueltos en el agua, en ppm. Verde < 600, ámbar 600–900, rojo > 900.
-- **Corrida:** cada arranque del receptor de la Pi; todos los datos llevan su nombre (fecha y hora, p. ej. `20261018-170000`).
+- **Corrida:** un recorrido del tubo. Empieza al arrancar el receptor de la Pi o con el botón **Nueva corrida** de la tablet; todos los datos llevan su nombre (fecha y hora, p. ej. `20261018-170000`).
+- **Filtro de hoyos:** detector de fugas por visión clásica (OpenCV): busca manchas redondas que se repiten en varios cuadros. No necesita entrenamiento; se usó en la demo.
+- **Cloudflare Tunnel:** conexión de salida de la Pi a Cloudflare que publica el dashboard en ductobot.dev sin abrir puertos en la red.
 - **ESP-NOW:** radio directa entre ESP32, sin router de Wi-Fi.
 - **Boya:** el vehículo que flota dentro del tubo; lleva los sensores, la GoPro y un ESP32 que manda los datos a la tablet por ESP-NOW.
 - **CH343:** el chip USB-serial de la DevKit de la S3. Es el único puerto USB que se usa.

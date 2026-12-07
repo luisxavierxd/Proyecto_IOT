@@ -7,3 +7,5 @@ __pycache__/
 notes/
 pio-venv/
 reto/rasp/modelos/fugas_edgetpu.tflite
+# Exportaciones STL del holder de la cámara: no son la versión buena
+CAD/*.STL

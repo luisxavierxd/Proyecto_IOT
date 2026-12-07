@@ -1,4 +1,4 @@
-# Práctica 2 — ESP32 + Raspberry Pi + Blynk
+# Práctica 1 — ESP32 + Raspberry Pi + Blynk
 
 Un solo dispositivo Blynk (template `IOT`) compartido por la ESP32 y la Raspberry.
 La ESP32 usa la librería Blynk (conexión persistente); la Raspberry usa la API HTTP
@@ -23,13 +23,15 @@ RPi    GPIO18 (pin 12) ── 330 Ω ── LED ── GND (pin 14)
 ## ESP32
 
 ```
-cd practica2/esp32
+cd practica1/esp32
 cp include/secrets.example.h include/secrets.h   # y llénalo
 pio run -t upload
 pio device monitor
 ```
 
 ## Raspberry Pi (pi5-iot, Ubuntu 24.04, gpiozero + lgpio)
+
+En la Pi la carpeta se llama `~/practica2` (nombre anterior de esta práctica); `blynk-rasp.service` apunta ahí.
 
 ```
 scp rasp/blynk_rasp.py pi5-iot:~/practica2/

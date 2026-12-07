@@ -4,7 +4,7 @@
 
 El logo oficial en `public/ducto-bot-icon.png` se usa en la cabecera y como favicon.
 
-**Estado:** funcional. Paneles, tableros editables, imagen Docker y tests listos. Copiado y adaptado del `web/` de TelemetryStack (datos) y del dashboard de ELYOS_ADC (tema y tableros).
+**Estado (versión final):** funcional. Paneles, tableros editables, cajas de detección dibujadas encima del video, reporte por corrida (PDF y CSV), versión móvil, versión pública de solo lectura en ductobot.dev, modo demo sin la Pi, imagen Docker y tests listos. Copiado y adaptado del `web/` de TelemetryStack (datos) y del dashboard de ELYOS_ADC (tema y tableros).
 
 | | |
 |---|---|
@@ -150,7 +150,7 @@ npm run build      # dist/
 | Fugas | por TDS con las reglas de `receptor.py` (> 900, se rearma < 850); por «cámara» a 3.2 m y 11.5 m de cada 15 m; **Marcar fuga** agrega una manual |
 | Raspberry Pi (1 Hz) | todo en verde, temperatura del CPU entre ~46 y ~58 °C |
 | Video | un SVG animado (interior de un tubo) en lugar del MJPEG; detecciones cerca de las fugas de cámara; las fotos son un SVG con el nombre del archivo |
-| Eventos | botón `luz` cada 45 s |
+| Eventos | un botón cada 45 s (el simulador todavía lo llama `luz`, el botón que tenía la tablet antes de la versión final) |
 
 Reiniciar `npm run demo` (o editar `demo/simulador.ts`) empieza una corrida nueva. Para abrirlo desde un celular en la misma red: `npm run demo -- --host`.
 
@@ -206,3 +206,16 @@ Las imágenes `node:24-alpine` y `caddy:2.10.2-alpine` tienen variante arm64, as
 **Token de solo lectura:** en InfluxDB (`http://<pi>:8087`) → *Load Data → API Tokens → Generate API Token → Custom API Token*, solo **Read** sobre `ductobot`, y ponerlo en `INFLUX_READ_TOKEN`.
 
 **Seguridad:** el proxy no autentica a quien abre la página; cualquiera en la red de la Pi (o en el Tailscale) puede ver los datos y el video, pero no cambiar nada en InfluxDB. Lo único que escribe es `POST /video/captura` (una foto); cualquier otro método o ruta de `/video/` responde 403.
+
+## Versión pública (ductobot.dev)
+
+El mismo contenedor sirve una segunda versión, de **solo lectura**, para quien entra desde internet por https://ductobot.dev (túnel de Cloudflare en la Pi; ver [`../README.md`](../README.md#publicar-en-internet-ductobotdev)). Caddy la reconoce porque Cloudflare agrega los headers `Cf-Ray` / `Cf-Connecting-Ip` a cada petición, y quien entra por internet no los puede quitar.
+
+| | Equipo (LAN y Tailscale) | Pública (ductobot.dev) |
+|---|---|---|
+| Token de InfluxDB | `INFLUX_READ_TOKEN` | `INFLUX_PUBLIC_TOKEN` (solo lectura del bucket) |
+| Consultas Flux | cualquiera de lectura | se rechazan las que tienen `import` o `host:` (podrían hacer que la Pi pida otras direcciones) |
+| Video | GET de todo y `POST /video/captura` | solo GET; sin `snapshot.jpg` ni `POST` |
+| `config.json` | `readOnly: false` | `readOnly: true`: la página oculta «Abrir en Grafana», «Foto» y «Marcar fuga» |
+
+Las dos tienen versión móvil (dos columnas, alturas de teléfono, video 4:3).

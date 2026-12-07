@@ -51,7 +51,7 @@ Para quien opera Ductobot en una prueba o en la Expo, aunque no haya armado el s
 4. Soltar la boya para que avance con el agua.
 5. Mientras avanza:
    - **Marcar fuga**: tocarlo cuando se vea una fuga en el video. La Pi guarda la foto y el metro donde va la boya.
-   - Las fugas por **TDS** (agua sucia, más de 900 ppm) y por la **cámara** (si el detector tiene modelo) se registran solas.
+   - Las fugas por **TDS** (agua sucia, más de 900 ppm) y por la **cámara** se registran solas. En el banco de la demo la Pi usa el **filtro de hoyos** (`DETECTOR=filtro`), que funciona con la luz prendida (hoyo oscuro sobre fondo claro) y con la luz apagada (fuga clara sobre fondo negro). Cada fuga cuenta una sola vez aunque siga en el video.
    - **Detección ON/OFF**: apaga o prende el detector de la cámara (por ejemplo, si marca fugas falsas con un reflejo).
 6. Al llegar al final, sacar la boya. Para el siguiente recorrido, regresar al paso 2.
 
@@ -100,5 +100,7 @@ Los datos no se pierden al apagar: se respaldan solos todos los días a las 3:00
 | El touch no atina | Mantener el reloj 3 s y recalibrar |
 | La web dice **Sin conexión** | `check.sh`; si un contenedor está apagado: `cd ~/Proyecto_IOT/reto/rasp && docker compose up -d` |
 | ductobot.dev no abre en la red de la escuela | La red bloquea el dominio. Abrirlo con datos móviles |
+| ductobot.dev da error 530 / 1033 después de reiniciar la Pi | `sudo systemctl restart cloudflared` en la Pi |
+| La cámara marca fugas donde no hay | **Detección OFF** en la tablet; las fugas reales se marcan con **Marcar fuga** |
 
 Más detalle: [`README.md`](../README.md#problemas-comunes) del reto y los README de [`rasp/`](../rasp/README.md), [`esp32-s3/`](../esp32-s3/README.md) y [`esp32/`](../esp32/README.md).

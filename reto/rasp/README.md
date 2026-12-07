@@ -2,13 +2,13 @@
 
 **Propósito:** recibir la telemetría de la boya desde la tablet (ESP32-S3), guardarla en **InfluxDB y MySQL** al mismo tiempo, recibir el video de la **GoPro**, registrar las **fugas** y publicar **Grafana** y el **dashboard web** para todo el equipo por Tailscale. También compila y flashea la S3.
 
-**Estado:** instalado y funcionando en `pi5-iot`. Receptor, bases, Grafana, web, video de la GoPro, registro de fugas y publicación HTTPS listos. Falta el modelo del detector de fugas (`modelos/`).
+**Estado (versión final):** instalado y funcionando en `pi5-iot`. Receptor, bases, Grafana, web, video de la GoPro (también a la pantalla de la tablet), detectores de fugas (filtro de hoyos para la demo y YOLOv8 en el Coral), registro de fugas, respaldos diarios, `check.sh`, publicación por Tailscale y versión pública de solo lectura en https://ductobot.dev.
 
 | | |
 |---|---|
 | Entradas | S3 por USB (CH343, `/dev/ttyACM0`, JSON por línea); GoPro HERO4 por un segundo adaptador Wi-Fi; Coral USB; botón Marcar fuga de la web |
-| Salidas | InfluxDB (bucket `ductobot`) y MySQL (base `ductobot`); Grafana; web; video MJPEG; fotos de fugas en `video/fotos/`; estado de la Pi a la S3 cada 1 s |
-| Depende de | Raspberry Pi 5 con Ubuntu 24.04, Docker con `docker compose`, Python 3 con `venv`, ffmpeg, NetworkManager (`nmcli`), Tailscale |
+| Salidas | InfluxDB (bucket `ductobot`) y MySQL (base `ductobot`); Grafana; web; video MJPEG; fotos de fugas en `video/fotos/`; estado de la Pi y cuadros de video a la S3 |
+| Depende de | Raspberry Pi 5 con Ubuntu 24.04, Docker con `docker compose`, Python 3 con `venv`, ffmpeg, NetworkManager (`nmcli`), Tailscale; `cloudflared` para ductobot.dev |
 
 Basado en el `localDashboard` de [TelemetryStack](https://github.com/luisxavierxd/TelemetryStack) (bases, Grafana, web) y en el enlace serial de ELYOS_ADC (reconexión del puerto).
 
@@ -81,6 +81,7 @@ flowchart LR
 | `ductobot-adminer` | Docker, `adminer:4.8.1` | 8081 | servidor `mysql` |
 | `ductobot-web` | Docker, se construye de `web/` | 8088 | ver [`web/README.md`](web/README.md) |
 | `tailscale serve` | Tailscale | 443 → 8088, 8443 → 3001 | solo la tailnet |
+| `cloudflared` | systemd | — | túnel de Cloudflare: https://ductobot.dev → `localhost:8088`, versión de solo lectura |
 
 ### Red
 
@@ -108,7 +109,7 @@ flowchart LR
 | `receptor/reconexion.py` | Puerto serie que se reabre solo (de ELYOS_ADC) |
 | `receptor/estado_pi.py` | Temperatura, internet, Tailscale, Coral y estado de la cámara |
 | `video/` | Video de la GoPro y detector; ver [`video/README.md`](video/README.md) |
-| `modelos/` | Modelo del detector (no viene en el repo); ver [`modelos/README.md`](modelos/README.md) |
+| `modelos/` | Modelo YOLOv8 del detector, guardado desactivado; ver [`modelos/README.md`](modelos/README.md) |
 | `mysql/init/01_esquema.sql` | Tablas `telemetria`, `estado_pi`, `eventos`; vistas `resumen_corridas`, `tds_por_metro` |
 | `mysql/init/02_fugas.sql` | Tabla `fugas` |
 | `mysql/DICCIONARIO_DE_DATOS.txt` | Qué significa cada columna de cada tabla, con consultas de ejemplo |
@@ -275,9 +276,9 @@ Qué hace `instalar.sh`, en orden:
 1. Crea `.env` si no existe (y se detiene).
 2. Agrega al usuario al grupo `dialout` (para abrir el puerto de la S3 sin sudo; hace falta cerrar sesión una vez).
 3. Crea el venv del receptor e instala `pyserial`, `influxdb-client` y `PyMySQL`.
-4. Instala ffmpeg, crea el venv del video (Pillow, numpy, ai-edge-litert) y configura la Wi-Fi de la GoPro.
+4. Instala ffmpeg, crea el venv del video (Pillow, numpy, OpenCV, ai-edge-litert) y configura la Wi-Fi de la GoPro.
 5. `docker compose up -d --build`.
-6. Instala y prende los servicios `ductobot-receptor` y `ductobot-video`.
+6. Instala y prende los servicios `ductobot-receptor` y `ductobot-video` y el timer `ductobot-respaldo.timer`.
 7. Corre `publicar_tailscale.sh`.
 
 Queda todo corriendo solo al prender la Pi.
@@ -292,10 +293,11 @@ Queda todo corriendo solo al prender la Pi.
 | `MYSQL_ROOT_PASSWORD`, `MYSQL_USER`, `MYSQL_PASSWORD`, `MYSQL_HOST`, `MYSQL_PORT` | MySQL |
 | `GF_PASSWORD` | usuario `admin` de Grafana |
 | `INFLUX_READ_TOKEN` | token de solo lectura para la web (vacío = usa `INFLUX_TOKEN`) |
+| `INFLUX_PUBLIC_TOKEN` | token de solo lectura para la versión pública (ductobot.dev); vacío = la versión pública no muestra datos |
 | `GRAFANA_URL` | destino de «Abrir en Grafana» (lo llena `publicar_tailscale.sh`) |
 | `GOPRO_SSID`, `GOPRO_PASSWORD`, `GOPRO_IFACE` | Wi-Fi de la GoPro y adaptador (vacío = el primero que no sea `wlan0`) |
 | `USAR_INFLUX`, `USAR_MYSQL` | 1/0 para usar o no cada base |
-| `PUERTO`, `BAUDIOS` | puerto de la S3 (vacío = buscar el CH343) y velocidad (115200) |
+| `PUERTO`, `BAUDIOS` | puerto de la S3 (vacío = buscar el CH343) y velocidad (2000000: 2 Mbaud, por el video a la tablet) |
 
 `.env` **nunca** se sube al repo. Las contraseñas no van en ningún README.
 
@@ -320,6 +322,21 @@ Detiene el receptor, compila y sube por el CH343, y lo vuelve a prender al termi
 - `https://pi5-iot.taila98768.ts.net:8443` → Grafana (`:3001`)
 
 Solo la tailnet, no es público (eso sería Funnel). La configuración sobrevive a reinicios. Requisito, una vez: el dueño de la tailnet habilita **Serve / HTTPS Certificates** en la consola de Tailscale. Ver lo publicado: `sudo tailscale serve status`.
+
+## Publicar en internet: ductobot.dev
+
+La versión pública sale por un **Cloudflare Tunnel**: el servicio `cloudflared` de la Pi abre una conexión de salida a Cloudflare, así que no hay que abrir puertos en el router ni tener IP pública.
+
+| Qué | Valor |
+|---|---|
+| Servicio | `cloudflared` (systemd), con el token del túnel en `/etc/cloudflared/token` (fuera del repo) |
+| Protocolo | `--protocol http2`: la red de la escuela bloquea QUIC (UDP 7844) |
+| Ruta del túnel | `ductobot.dev` → `http://localhost:8088`, configurada en el panel Zero Trust de Cloudflare (pestaña Routes) |
+| Acceso | sin login (sin Cloudflare Access): la versión pública es de solo lectura |
+
+El mismo Caddy de `web/` sirve las dos versiones en el puerto 8088 y las distingue por los headers `Cf-Ray` / `Cf-Connecting-Ip` que agrega Cloudflare (desde internet no se pueden quitar). La pública usa `INFLUX_PUBLIC_TOKEN`, rechaza consultas Flux con `import` o `host:`, no deja pedir fotos ni `snapshot.jpg` y le dice a la página `readOnly: true` (oculta Grafana, Foto y Marcar fuga). Detalle en [`web/README.md`](web/README.md#versión-pública-ductobotdev).
+
+**Ver que funcionó:** `check.sh` muestra `cloudflared (ductobot.dev)` en verde y https://ductobot.dev/config.json dice `"readOnly":true`.
 
 ## GoPro
 
@@ -365,6 +382,8 @@ Opciones: `--puerto /dev/ttyACM0`, `--corrida nombre`, `--sin-influx`, `--sin-my
 | Sin internet al conectar la GoPro | La conexión `gopro` debe tener `ipv4.never-default yes` (la crea así `conectar_gopro.sh`) |
 | `ssh iot@pi5-iot` por Tailscale pide abrir un enlace en el navegador | Tailscale SSH en modo **check**: abrir el enlace e iniciar sesión con la cuenta de la tailnet. O entrar por la IP de la red local, o `ssh iot@100.99.190.38` |
 | No abre `https://pi5-iot...` | Tailscale prendido en tu máquina; `sudo tailscale serve status` en la Pi; Serve habilitado en la consola |
+| ductobot.dev da error 530 / 1033 | El túnel no está registrado (pasa tras reiniciar la Pi): `sudo systemctl restart cloudflared`; `journalctl -u cloudflared -f` |
+| ductobot.dev abre pero sin datos | Falta `INFLUX_PUBLIC_TOKEN` en `.env`; después `docker compose up -d web` |
 | Grafana sin datos de MySQL | Las horas en MySQL son UTC: revisar el rango de tiempo del dashboard |
 | Tablas de MySQL no existen | `mysql/init/` solo corre con el volumen vacío. Para recrear: `docker compose down`, borrar el volumen `ductobot_mysql-data`, `docker compose up -d` (borra los datos) |
 | Pi lenta, Wi-Fi inestable, se cae | Bajo voltaje: `vcgencmd get_throttled` debe dar `0x0`. Fuente de 5 V con 3 a 5 A; batería arriba de ~10.5 V |
