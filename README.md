@@ -20,7 +20,6 @@ Inspección de tuberías con una **boya** que flota dentro del tubo midiendo rum
 | [`practica2/`](practica2/README.md) | Práctica 2: sensores de la boya por MQTT a Mosquitto en la Pi, last will y LED controlado desde la Pi |
 | [`practica1/`](practica1/README.md) | Práctica 1: ESP32 y Raspberry Pi compartiendo un dispositivo de Blynk |
 | [`pruebaBlynk/`](pruebaBlynk/README.md) | Entrega 1: dos ESP32 con Blynk y botones cruzados |
-| `CAD/` | Ensamblaje en SolidWorks del holder de la GoPro HERO4 |
 
 Cada proyecto se separa por dispositivo (`esp32-s3/`, `esp32/`, `rasp/`, …); cada carpeta de firmware es un proyecto de PlatformIO con Arduino.
 
