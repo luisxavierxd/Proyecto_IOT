@@ -42,6 +42,12 @@ En [`presentaciones/`](presentaciones/), en PDF (se ven directo en GitHub). En e
 
 La boya con la GoPro entrando al banco de tubería, 23 de noviembre de 2026 (clic para ver el video, 7 s).
 
+## Datos reales y fotos de la IA
+
+En [`datos/`](datos/README.md): lo que guardó la Raspberry Pi del 18 de octubre a la Expo (35 corridas, 58 437 lecturas de la boya y 215 fugas) en CSV y como volcado de MySQL, más 156 fotos de fugas que el detector encontró dentro del tubo.
+
+[![Fugas detectadas por el filtro de hoyos dentro del tubo](datos/mosaico_ia.jpg)](datos/README.md)
+
 ## Fotos
 
 Todas en [`fotos/`](fotos/), en orden de fecha dentro de cada sección.
