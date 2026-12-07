@@ -21,6 +21,8 @@ export interface PanelCtx {
   pickLeak: (t: number) => void;
   /** Versión pública (ductobot.dev por Cloudflare): sin acciones que escriban, como «Marcar fuga». */
   readOnly?: boolean;
+  /** Demo (GitHub Pages o npm run demo): el video es el túnel simulado. */
+  demo?: boolean;
 }
 
 // ─── umbrales (los mismos que el dashboard de Grafana) ───

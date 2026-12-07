@@ -18,6 +18,7 @@ import {
   type LeakOrigin,
 } from "./leaks";
 import { cardinal, normDeg, read, tdsLevel, timeAtDistance, TDS_CRIT, TDS_WARN, type PanelCtx } from "./readings";
+import { TunelVista } from "./tunel/TunelVista";
 import {
   capture,
   DETECCIONES_POLL_MS,
@@ -202,7 +203,9 @@ export function VideoPanel({ ctx }: { ctx: PanelCtx }) {
 
   return (
     <div className="video">
-      {online ? (
+      {ctx.demo ? (
+        <TunelVista />
+      ) : online ? (
         <img
           key={streamKey}
           className="video-img"
@@ -227,7 +230,7 @@ export function VideoPanel({ ctx }: { ctx: PanelCtx }) {
         </div>
       )}
 
-      {online && cajas.length > 0 && (
+      {online && !ctx.demo && cajas.length > 0 && (
         <VideoCajas cajas={cajas} ancho={estado?.ancho ?? 432} alto={estado?.alto ?? 240} />
       )}
 
@@ -271,6 +274,7 @@ export function VideoPanel({ ctx }: { ctx: PanelCtx }) {
       {/* En la versión pública (Cloudflare) no van «Foto» ni «Marcar fuga» */}
       {!ctx.readOnly && (
         <div className="video-hud br">
+          {!ctx.demo && (
           <a
             className={`btn small vid-btn ${online ? "" : "disabled"}`}
             href={SNAPSHOT_URL}
@@ -284,6 +288,7 @@ export function VideoPanel({ ctx }: { ctx: PanelCtx }) {
           >
             Foto
           </a>
+          )}
           <button className="btn small primary vid-btn" disabled={!online || busy} onClick={() => void mark()}>
             {busy ? "Marcando…" : "Marcar fuga"}
           </button>

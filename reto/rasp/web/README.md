@@ -158,6 +158,8 @@ Reiniciar `npm run demo` (o editar `demo/simulador.ts`) empieza una corrida nuev
 
 Probarla en la laptop: `npm run build:pages` y `npx vite preview --mode pages`.
 
+**Túnel simulado.** En la demo, el panel «Video en vivo» es la cámara de la boya dentro de un tubo de 40 m con 8 hoyos, grietas, raíces y agua (`src/tunel/`). El **filtro de hoyos de la Expo, pasado a TypeScript** (`src/tunel/filtro.ts`, los mismos números que `rasp/video/filtro_hoyos.py`), corre en un web worker sobre cada cuadro; cada fuga que encuentra entra a la corrida en vivo con su metro y la foto del cuadro, y el TDS sube cerca de los hoyos (fugas por TDS). La boya avanza sola (botón Auto); con ▲ ▼ o la rueda del mouse se maneja, con ◀ ▶ se gira la vista (con el panel enfocado también sirven las flechas y W A S D). `?metro=N` en la dirección la arranca en ese metro. Diseño y decisiones: [`demo/DISENO_TUNEL.md`](demo/DISENO_TUNEL.md).
+
 **Desde la laptop, contra la Pi** (con Tailscale prendido): en `reto/rasp/.env` de la laptop poner `INFLUX_URL=http://pi5-iot:8087`, `VIDEO_URL=http://pi5-iot:8090`, `INFLUX_ORG` y un token (de preferencia de solo lectura). El `.env` de la laptop tampoco se sube.
 
 ```mermaid

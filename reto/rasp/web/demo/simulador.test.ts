@@ -59,3 +59,50 @@ describe("simulador del modo demo", () => {
     expect(consulta(buildFlux("ductobot", { meas: "telemetria", run: "otra", start: T0 }), [c], T0 + 5_000)).toEqual([]);
   });
 });
+
+describe("simulador en modo manual (túnel de la demo)", () => {
+  const post = (d: import("./simulador").Demo, ruta: string, cuerpo: object, t: number) =>
+    d.atender("POST", ruta, JSON.stringify(cuerpo), t);
+
+  it("la corrida en vivo usa la telemetría que manda el túnel y borra la inventada", async () => {
+    const { Demo } = await import("./simulador");
+    const d = new Demo(T0, T0 - 60_000);
+    const viva = d.corridas[1];
+    viva.avanzar(T0);
+    post(d, "/sim/estado", { dist: 1.5, vel: 0.3, rumbo: 90, tds: 400 }, T0 + 500);
+    const tel = consulta(buildFlux("ductobot", { meas: "telemetria", run: viva.id, start: T0 - 120_000 }), d.corridas, T0 + 1000);
+    expect(tel).toHaveLength(1);
+    expect(tel[0].distancia_m).toBe(1.5);
+    expect(tel[0].tds_ppm).toBe(400);
+  });
+
+  it("registra fugas de cámara con su metro y foto, y una por TDS al pasar de 900 ppm", async () => {
+    const { Demo } = await import("./simulador");
+    const d = new Demo(T0, T0);
+    const viva = d.corridas[1];
+    const jpg = btoa("JPEGFALSO");
+    post(d, "/sim/estado", { dist: 2, vel: 0.3, rumbo: 90, tds: 350, cuadro: jpg }, T0 + 500);
+    const r = post(d, "/sim/fuga", { origen: "camara", confianza: 0.82, distancia: 2.34, foto: jpg }, T0 + 600);
+    const { foto } = JSON.parse(r.cuerpo as string);
+    const img = d.atender("GET", `/video/fotos/${foto}`, "", T0 + 700);
+    expect(img.tipo).toBe("image/jpeg");
+    expect(new TextDecoder().decode(img.cuerpo as Uint8Array)).toBe("JPEGFALSO");
+    post(d, "/sim/estado", { dist: 3, vel: 0.3, rumbo: 90, tds: 950 }, T0 + 1000);
+    post(d, "/sim/estado", { dist: 3.1, vel: 0.3, rumbo: 90, tds: 980 }, T0 + 1500); // sigue en zona: no otra
+    const fugas = consulta(buildFlux("ductobot", { meas: "fugas", run: viva.id, start: T0 - 60_000 }), d.corridas, T0 + 2000);
+    expect(fugas.map((f) => [f.origen, f.distancia_m])).toEqual([["camara", 2.34], ["tds", 3]]);
+  });
+});
+
+describe("sesiones del túnel", () => {
+  it("una sesión nueva (otra visita o recarga) empieza una corrida nueva", async () => {
+    const { Demo } = await import("./simulador");
+    const d = new Demo(T0, T0);
+    const post = (s: string, t: number) => d.atender("POST", "/sim/estado", JSON.stringify({ dist: 1, vel: 0.2, rumbo: 90, tds: 350, sesion: s }), t);
+    const a = JSON.parse(post("a", T0 + 500).cuerpo as string).corrida;
+    expect(JSON.parse(post("a", T0 + 1000).cuerpo as string).corrida).toBe(a);
+    const b = JSON.parse(post("b", T0 + 5000).cuerpo as string).corrida;
+    expect(b).not.toBe(a);
+    expect(d.corridas.map((c) => c.id)).toContain(a);
+  });
+});

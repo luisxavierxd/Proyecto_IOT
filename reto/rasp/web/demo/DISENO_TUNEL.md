@@ -1,6 +1,6 @@
 # Diseño: túnel simulado con detección en el navegador
 
-Estado: aprobado el 2026-12-06, por implementar.
+Estado: implementado el 2026-12-06 (`src/tunel/`, modo manual en `demo/simulador.ts`).
 
 ## Qué es
 
@@ -66,6 +66,16 @@ sequenceDiagram
 - **TDS:** 350 ppm de base con ruido, que sube cerca de cada hoyo (campana de ~1 m de ancho, pico de 950 a 1 250 ppm). El simulador aplica las reglas del receptor (fuga por TDS arriba de 900, se rearma abajo de 850), así que también aparecen fugas por TDS.
 - **Marcar fuga** sigue funcionando: registra una fuga manual con la foto del cuadro actual.
 - **Corrida vieja:** se queda como hoy (generada sola), para que el modo Revisión tenga algo que mostrar.
+
+## Lo que cambió al implementarlo
+
+- **Región de interés.** Dentro de un tubo, el fondo lejano (un círculo oscuro) y los huecos entre las ondas del agua son manchas oscuras y redondas: el filtro las toma por hoyos. Solo cuentan las detecciones cuyo centro cae en la pared a menos de 1.2 m de la boya y fuera del agua (`enRoi` en `camara.ts`). En la Expo no hacía falta porque la cámara apuntaba a la pared.
+- **Cuándo se detecta un hoyo.** Visto de lejos, un hoyo en la pared se ve aplastado (en escorzo) y no pasa la redondez de 0.5: el filtro lo encuentra cuando la boya pasa junto a él, entre 0.25 y 0.6 m antes. Por eso la velocidad máxima es 0.4 m/s: más rápido, la persistencia de 3 de 5 cuadros se salta hoyos.
+- **Misma fuga:** 0.5 m en lugar de 0.3 m, porque el metro de la caja cambia un poco mientras la boya se acerca; el simulador también descarta una fuga de cámara repetida a menos de 0.5 m.
+- **Agua:** la boya flota, así que la franja de abajo es la superficie del agua (un plano), con brillos que se mueven. Los hoyos nunca quedan en esa franja.
+- **Sesiones:** cada vez que se abre la página empieza una corrida nueva; la anterior queda para revisar.
+- **`?metro=N`** en la dirección arranca la boya en ese metro, para presentar sin esperar.
+- **Medido en el tubo completo** (dos semillas, avanzando 3 cm por cuadro): encuentra los 8 hoyos y da de 1 a 4 detecciones falsas en 40 m (raíces).
 
 ## Errores y casos raros
 

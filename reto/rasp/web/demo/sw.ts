@@ -38,7 +38,7 @@ sw.addEventListener("fetch", (e) => {
   const base = scope.pathname;
   if (url.origin !== scope.origin || !url.pathname.startsWith(base)) return;
   const ruta = "/" + url.pathname.slice(base.length);
-  if (!RUTAS.includes(ruta) && !ruta.startsWith("/video/")) return; // la página y sus archivos: la red
+  if (!RUTAS.includes(ruta) && !ruta.startsWith("/video/") && !ruta.startsWith("/sim/")) return; // la página: la red
   e.respondWith(
     (async () => {
       const cuerpo = e.request.method === "POST" ? await e.request.text() : "";

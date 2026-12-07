@@ -65,6 +65,9 @@ export class Corrida {
   private deteccion = 1;
   private tDeteccion: number;
   private fotos = 0;
+  /** Modo manual: la telemetría la manda el túnel simulado de la página (/sim/estado), no se inventa. */
+  private manual = false;
+  private detExterna = 0;
 
   constructor(inicio: number, fin = Infinity) {
     this.inicio = inicio;
@@ -79,6 +82,13 @@ export class Corrida {
   /** Genera todo lo que falte hasta `ahora`. */
   avanzar(ahora: number) {
     const hasta = Math.min(ahora, this.fin);
+    if (this.manual) {
+      while (this.tPi <= hasta) {
+        this.estadoPi(this.tPi);
+        this.tPi += PI_MS;
+      }
+      return;
+    }
     while (this.tTel <= hasta || this.tPi <= hasta) {
       if (this.tTel <= this.tPi) {
         this.telemetria(this.tTel);
@@ -143,7 +153,7 @@ export class Corrida {
 
   private estadoPi(t: number) {
     const rnd = this.rnd;
-    const det = this.cercaDeFuga() ? 1 : 0;
+    const det = this.manual ? this.detExterna : this.cercaDeFuga() ? 1 : 0;
     this.tablas.estado_pi.push({
       _time: t,
       temp_cpu: r1(52 + 6 * Math.sin((t - this.inicio) / 90_000) + (rnd() - 0.5) * 1.5),
@@ -156,19 +166,70 @@ export class Corrida {
     });
   }
 
+  /**
+   * Telemetría que manda el túnel simulado (modo manual). Desde la primera llamada la corrida deja de
+   * inventar su recorrido. Aplica las reglas de receptor.py al TDS. Regresa el nombre de la foto si hubo fuga por TDS.
+   */
+  externo(t: number, e: { dist: number; vel: number; rumbo: number; tds: number; det: number }): string | null {
+    if (!this.manual) {
+      // desde aquí la corrida es solo del visitante: se borra el recorrido inventado hasta ahora
+      this.manual = true;
+      this.tablas.telemetria = [];
+      this.tablas.fugas = [];
+      this.tablas.eventos = [];
+      this.enZona = false;
+      this.fotos = 0;
+      this.tPi = Math.max(this.tPi, t);
+    }
+    this.avanzar(t);
+    this.dist = e.dist;
+    this.tds = e.tds;
+    this.rumbo = e.rumbo;
+    this.detExterna = e.det;
+    this.seq++;
+    const rssi = -56 + (this.rnd() - 0.5) * 6;
+    this.tablas.telemetria.push({
+      _time: t,
+      seq: this.seq,
+      boya_ok: 1,
+      distancia_m: r2(e.dist),
+      velocidad_ms: r2(e.vel),
+      rumbo_deg: r1(e.rumbo),
+      tds_ppm: Math.round(e.tds),
+      alarma: e.tds > TDS_FUGA ? 1 : 0,
+      rssi_dbm: Math.round(rssi),
+      perdidas_pct: r1(Math.max(0, 0.4 + (this.rnd() - 0.5) * 0.6)),
+      simulado: 3,
+    });
+    if (!this.enZona && e.tds > TDS_FUGA) {
+      this.enZona = true;
+      return this.fuga(t, "tds", 1);
+    }
+    if (this.enZona && e.tds < TDS_SALIDA) this.enZona = false;
+    return null;
+  }
+
+  hayFugaCerca(metro: number, radio: number): boolean {
+    return this.tablas.fugas.some((f) => f.origen === "camara" && Math.abs((f.distancia_m as number) - metro) < radio);
+  }
+
+  get esManual() {
+    return this.manual;
+  }
+
   /** La boya está a menos de 0.4 m de un punto donde «la cámara» ve fuga. */
   cercaDeFuga(): boolean {
     const m = this.dist % 15;
     return FUGAS_CAMARA.some((f) => Math.abs(m - f) < 0.4);
   }
 
-  fuga(t: number, origen: "camara" | "tds" | "manual", confianza: number): string {
+  fuga(t: number, origen: "camara" | "tds" | "manual", confianza: number, distancia = this.dist): string {
     this.fotos++;
     const foto = `${this.id}_${origen}_${this.fotos}.jpg`;
     this.tablas.fugas.push({
       _time: t,
       origen,
-      distancia_m: r2(this.dist),
+      distancia_m: r2(distancia),
       confianza,
       tds_ppm: Math.round(this.tds),
       foto,
@@ -293,10 +354,28 @@ function svgFoto(nombre: string): string {
 export interface Respuesta {
   status: number;
   tipo: string;
-  cuerpo: string;
+  cuerpo: string | Uint8Array<ArrayBuffer>;
 }
 
-const resp = (status: number, tipo: string, cuerpo: string): Respuesta => ({ status, tipo, cuerpo });
+const resp = (status: number, tipo: string, cuerpo: string | Uint8Array<ArrayBuffer>): Respuesta => ({ status, tipo, cuerpo });
+
+/** JPEG en base64 (sin el prefijo data:) → bytes. */
+function deBase64(b64: string): Uint8Array<ArrayBuffer> {
+  const s = atob(b64.replace(/^data:[^,]*,/, ""));
+  const out = new Uint8Array(s.length);
+  for (let i = 0; i < s.length; i++) out[i] = s.charCodeAt(i);
+  return out;
+}
+
+interface EstadoSim {
+  dist: number;
+  vel: number;
+  rumbo: number;
+  tds: number;
+  dets?: { clase: string; score: number; x: number; y: number; w: number; h: number }[];
+  cuadro?: string; // JPEG en base64 del cuadro actual (para Marcar fuga y las fugas por TDS)
+  sesion?: string; // cada vez que se abre la página: una sesión nueva empieza una corrida nueva
+}
 
 /** Detección de ejemplo cerca de cada fuga de «cámara». */
 const DETECCION = { clase: "fuga", score: 0.82, x: 0.58, y: 0.5, w: 0.21, h: 0.25 };
@@ -309,6 +388,11 @@ const DETECCION = { clase: "fuga", score: 0.82, x: 0.58, y: 0.5, w: 0.21, h: 0.2
 export class Demo {
   readonly corridas: Corrida[];
   private viva: Corrida;
+  /** Fotos reales que manda el túnel simulado (nombre → JPEG). */
+  private fotos = new Map<string, Uint8Array<ArrayBuffer>>();
+  private ultimoCuadro: Uint8Array<ArrayBuffer> | null = null;
+  private detsSim: NonNullable<EstadoSim["dets"]> = [];
+  private sesion: string | null = null;
 
   constructor(ahora = Date.now(), inicioViva = ahora - 20_000) {
     const vieja = new Corrida(inicioViva - 3_600_000 - 240_000, inicioViva - 3_600_000);
@@ -331,25 +415,70 @@ export class Demo {
       }
     }
 
+    if (ruta === "/sim/estado" || ruta === "/sim/fuga") {
+      if (metodo !== "POST") return resp(403, "text/plain", "Solo POST");
+      let e: EstadoSim & { origen?: "camara" | "manual"; confianza?: number; distancia?: number; foto?: string };
+      try {
+        e = JSON.parse(cuerpo);
+      } catch (err) {
+        return resp(400, "application/json", JSON.stringify({ message: String(err) }));
+      }
+      if (ruta === "/sim/estado") {
+        if (e.sesion && e.sesion !== this.sesion) {
+          // otra visita (o una recarga): la anterior queda como corrida para revisar y empieza una nueva
+          if (this.sesion !== null || this.viva.esManual) {
+            this.viva = new Corrida(Math.max(ahora, this.viva.ultima() + 1000));
+            this.corridas.push(this.viva);
+          }
+          this.sesion = e.sesion;
+          this.detsSim = [];
+        }
+        if (e.cuadro) this.ultimoCuadro = deBase64(e.cuadro);
+        this.detsSim = e.dets ?? [];
+        const fotoTds = this.viva.externo(ahora, { dist: e.dist, vel: e.vel, rumbo: e.rumbo, tds: e.tds, det: this.detsSim.length });
+        if (fotoTds && this.ultimoCuadro) this.fotos.set(fotoTds, this.ultimoCuadro);
+        return resp(200, "application/json", JSON.stringify({ corrida: this.viva.id }));
+      }
+      // una fuga de cámara a menos de 0.5 m de otra ya registrada es la misma (por si la página la manda dos veces)
+      if ((e.origen ?? "camara") === "camara" && e.distancia !== undefined && this.viva.hayFugaCerca(e.distancia, 0.5))
+        return resp(200, "application/json", JSON.stringify({ foto: null, repetida: true }));
+      const foto = this.viva.fuga(ahora, e.origen ?? "camara", e.confianza ?? 1, e.distancia);
+      if (e.foto) this.fotos.set(foto, deBase64(e.foto));
+      return resp(200, "application/json", JSON.stringify({ foto }));
+    }
+
     if (!ruta.startsWith("/video/")) return resp(404, "text/plain", "no existe");
     const v = ruta.slice("/video".length);
     const viva = this.viva;
     viva.avanzar(ahora);
     if (metodo === "POST" && v === "/captura") {
       const foto = viva.fuga(ahora, "manual", 1);
+      if (viva.esManual && this.ultimoCuadro) this.fotos.set(foto, this.ultimoCuadro);
       return resp(200, "application/json", JSON.stringify({ foto }));
     }
     if (metodo !== "GET" && metodo !== "HEAD") return resp(403, "text/plain", "Video: solo GET");
-    const dets = viva.cercaDeFuga() ? [DETECCION] : [];
+    const dets = viva.esManual ? this.detsSim : viva.cercaDeFuga() ? [DETECCION] : [];
     if (v === "/estado")
       return resp(
         200,
         "application/json",
-        JSON.stringify({ conectada: true, fps: 15, ancho: 432, alto: 240, detector: "demo", detecciones: dets, fotos: viva.numFotos }),
+        JSON.stringify({
+          conectada: true,
+          fps: 15,
+          ancho: 432,
+          alto: 240,
+          detector: viva.esManual ? "filtro" : "demo",
+          detecciones: dets,
+          fotos: viva.numFotos,
+        }),
       );
     if (v === "/detecciones") return resp(200, "application/json", JSON.stringify({ cuadro: 0, detecciones: dets }));
     if (v === "/stream.mjpg" || v === "/snapshot.jpg") return resp(200, "image/svg+xml", SVG_VIDEO);
-    if (v.startsWith("/fotos/")) return resp(200, "image/svg+xml", svgFoto(decodeURIComponent(v.slice(7))));
+    if (v.startsWith("/fotos/")) {
+      const nombre = decodeURIComponent(v.slice(7));
+      const jpg = this.fotos.get(nombre);
+      return jpg ? resp(200, "image/jpeg", jpg) : resp(200, "image/svg+xml", svgFoto(nombre));
+    }
     return resp(404, "text/plain", "no existe");
   }
 }
@@ -367,7 +496,7 @@ function leerCuerpo(req: IncomingMessage): Promise<string> {
 
 export function simulador(): Plugin {
   const demo = new Demo();
-  const rutas = ["/config.json", "/api/v2/query", "/video/"];
+  const rutas = ["/config.json", "/api/v2/query", "/video/", "/sim/"];
 
   return {
     name: "ductobot-demo",

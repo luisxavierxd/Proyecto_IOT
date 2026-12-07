@@ -173,9 +173,10 @@ export default function App() {
   // clic en la fuga ya elegida = quitar la selección
   const pickLeak = useCallback((t: number) => setLeak((cur) => (cur === t ? NaN : t)), []);
   const readOnly = config?.readOnly ?? false;
+  const demo = config?.demo ?? false;
   const ctx: PanelCtx = useMemo(
-    () => ({ session, now, seek, live: liveFollow, polling, wallNow, seen: status.seen, fields, leaks, leak, pickLeak, readOnly }),
-    [session, now, seek, liveFollow, polling, wallNow, status.seen, fields, leaks, leak, pickLeak, readOnly],
+    () => ({ session, now, seek, live: liveFollow, polling, wallNow, seen: status.seen, fields, leaks, leak, pickLeak, readOnly, demo }),
+    [session, now, seek, liveFollow, polling, wallNow, status.seen, fields, leaks, leak, pickLeak, readOnly, demo],
   );
   const freshLeak = newestLeak(leaks, now);
 
