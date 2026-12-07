@@ -11,18 +11,28 @@ Material de la entrega final del reto **Ductobot** para la materia **TC1004B** y
 | Demo del dashboard | https://luisxavierxd.github.io/Proyecto_IOT/ (datos simulados, siempre disponible) |
 | Dashboard público | https://ductobot.dev (solo lectura; responde cuando la Pi está prendida) |
 
-<!-- Equipo: agregar aquí la tabla de integrantes (nombre y matrícula, si se quiere publicar) y el nombre del profesor. -->
+## Equipo
+
+| Integrantes |
+|---|
+| Camila Ruiz Casas |
+| Braulio Garcia Rayas |
+| Fernando Gómez López |
+| Ana Valentina Rentería Meza |
+| Victor Manuel Corrales Flores |
+| Luis Xavier García Pimentel Ascencio |
+
+**Profesor:** Gonzalo Gutierrez Ramos
 
 ## Presentaciones
 
-Los archivos van en [`presentaciones/`](presentaciones/). Subir siempre una copia en **PDF** (se ve directo en GitHub); el `.pptx` es opcional.
+En [`presentaciones/`](presentaciones/), en PDF (se ven directo en GitHub). En el PDF las animaciones aparecen en su estado final.
 
-<!-- Ejemplo (quitar el comentario al agregar los archivos):
 | Presentación | Archivo | Para qué |
 |---|---|---|
-| Presentación final del reto | [PDF](presentaciones/ductobot_presentacion_final.pdf) | Entrega de la materia |
-| Póster de Expo Ingenierías | [PDF](presentaciones/ductobot_poster_expo.pdf) | Stand de la Expo |
--->
+| **Presentación final** (15 láminas) | [PDF](presentaciones/ductobot_presentacion_final.pdf) | Entrega final de la materia: problema, sistema, detección de fugas, rúbrica, lecciones y equipo |
+| Expo Ingenierías (10 láminas) | [PDF](presentaciones/ductobot_expo_ingenierias.pdf) | Para los jueces de Expo Ingenierías, 2 de diciembre de 2026 |
+| Respaldo técnico (15 láminas) | [PDF](presentaciones/ductobot_respaldo_tecnico.pdf) | Detalle técnico por si hay preguntas: hardware, protocolos, bases, detectores, energía y rúbrica |
 
 ## Video de la demo
 
